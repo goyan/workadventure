@@ -93,6 +93,7 @@ import {
     POSITION_DELAY,
     PUBLIC_MAP_STORAGE_PREFIX,
     WOKA_SPEED,
+    SLEIGH_SOUND_URL,
 } from "@wa/front/Enum/EnvironmentVariable";
 import { Room } from "@wa/front/Connection/Room";
 import { CharacterTextureError } from "@wa/front/Exception/CharacterTextureError";
@@ -5598,6 +5599,8 @@ export class GameScene extends DirtyScene {
                 localUserStore.getBlockAudio() || get(mapEditorModeStore) || !get(effectShownStores.sleigh)
                     ? 0
                     : get(weatherVolumeStore),
+            // A recording of the passing sleigh, when one is served apart from the code.
+            recordingUrl: SLEIGH_SOUND_URL,
             shown: () => !get(mapEditorModeStore) && isEffectShown("sleigh"),
             reducedMotion: () => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false,
             tellSecondsLeft: (seconds) => sleighSecondsLeftStore.set(seconds),

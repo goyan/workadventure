@@ -74,6 +74,8 @@ export const ENABLE_CHAT_ONLINE_LIST = env.ENABLE_CHAT_ONLINE_LIST;
 
 export const ENABLE_CHAT_DISCONNECTED_LIST = env.ENABLE_CHAT_DISCONNECTED_LIST;
 export const ENABLE_TILE_SNAP = env.ENABLE_TILE_SNAP ?? false;
+/** A recording of the passing sleigh, served apart from the code; the bells made by the game without it. */
+export const SLEIGH_SOUND_URL = env.SLEIGH_SOUND_URL?.trim() || undefined;
 export const MAP_LAYER_CATALOG_URLS = (env.MAP_LAYER_CATALOG_URLS ?? "")
     .split(",")
     .map((url) => url.trim())

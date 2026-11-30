@@ -57,6 +57,8 @@ export interface SleighViewOptions {
     listener: () => { x: number; y: number } | undefined;
     /** How loud the bells may be (the weather volume, 0 when the sounds are cut). */
     bellsVolume: () => number;
+    /** A recording of the passing sleigh, served apart from the code (SLEIGH_SOUND_URL); the made bells without. */
+    recordingUrl?: string;
     /** Whether the team is drawn: its own switch of the effects, never in Basique nor in the map editor. */
     shown: () => boolean;
     reducedMotion: () => boolean;
@@ -89,7 +91,7 @@ export class SleighView {
             // The twinkles of each flight are the same for everyone.
             this.luck = (sleigh?.seed ?? 1) || 1;
         });
-        this.bells = new SleighBells(scene.sound, scene.cache.audio);
+        this.bells = new SleighBells(scene.sound, scene.cache.audio, options.recordingUrl);
     }
 
     public report(message: CatastropheMessage): void {
@@ -125,17 +127,19 @@ export class SleighView {
             this.hide();
             return;
         }
-        const { place, serverNow } = now;
+        const { sleigh, place, serverNow } = now;
         // Its bells, from the point of the ground under it.
         const listener = this.options.listener();
         const volume = this.options.bellsVolume();
+        const passage = { id: sleigh.id, elapsedMs: serverNow - sleigh.startedAt };
         if (listener && volume > 0) {
             const distance = Math.hypot(place.x - listener.x, place.y - listener.y);
             this.bells.update(
                 volume * sleighBellsHearing(distance) * sleighBellsFade(place.progress),
                 sleighBellsPan(place.x - listener.x),
+                passage,
             );
-        } else this.bells.update(0, 0);
+        } else this.bells.update(0, 0, passage);
 
         if (!this.options.shown()) {
             this.hide();

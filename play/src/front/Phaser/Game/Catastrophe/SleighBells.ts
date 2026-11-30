@@ -124,39 +124,61 @@ export function sleighBellsFade(progress: number): number {
 }
 
 const BELLS_KEY = "sleigh-bells";
+const RECORDING_KEY = "sleigh-recording";
+/** A recording is not started this close to its end: a late joiner hears the made bells instead. */
+const RECORDING_TAIL_S = 0.5;
 
-type LoopedSound = Phaser.Sound.WebAudioSound;
+type WebSound = Phaser.Sound.WebAudioSound;
+
+/** The passage of the sleigh the bells are of: which one, and how long it has flown (ms). */
+export interface SleighPassage {
+    id: number;
+    elapsedMs: number;
+}
 
 /**
- * Plays the loop of the bells with the sound manager of Phaser, made the first time it is needed. Silent, without an
- * error, where the browser has no Web Audio (the manager of HTML5 audio or none plays no buffer made here).
+ * Plays the bells with the sound manager of Phaser: a recording of the passing sleigh when one is configured
+ * (SLEIGH_SOUND_URL, served apart from the code) and could be read, started where the passage is; otherwise the loop
+ * made here. Silent, without an error, where the browser has no Web Audio (the manager of HTML5 audio or none plays
+ * no buffer made or decoded here).
  */
 export class SleighBells {
-    private sound: LoopedSound | undefined;
+    private loop: WebSound | undefined;
+    private recording: WebSound | undefined;
+    /** The passage the recording was started for: it plays once a passage, then is silent. */
+    private recordedPassage: number | undefined;
+    private recordingState: "none" | "loading" | "ready" | "failed";
     private unavailable = false;
 
     constructor(
         private readonly manager: Phaser.Sound.BaseSoundManager,
         private readonly cache: Phaser.Cache.BaseCache,
-    ) {}
+        private readonly recordingUrl: string | undefined = undefined,
+        private readonly fetchAudio: (url: string) => Promise<ArrayBuffer> = async (url) => {
+            const response = await fetch(url);
+            if (!response.ok) throw new Error(`HTTP ${response.status}`);
+            return response.arrayBuffer();
+        },
+    ) {
+        this.recordingState = recordingUrl ? "none" : "failed";
+    }
 
     /**
-     * At each image: how loud (0 for silence) and on which side the bells are heard now. A failure leaves them silent
-     * for the scene: a sound must never stop the game.
+     * At each image: how loud (0 for silence) and on which side the bells are heard now, and the passage under way
+     * (none once the sleigh left). A failure leaves them silent for the scene: a sound must never stop the game.
      */
-    public update(volume: number, pan: number): void {
+    public update(volume: number, pan: number, passage?: SleighPassage): void {
         if (this.unavailable) return;
         try {
-            if (!(volume > 0) || this.manager.locked) {
-                if (this.sound?.isPlaying) this.sound.stop();
+            if (!passage || this.manager.locked) {
+                this.stopAll();
                 return;
             }
-            const sound = this.sound ?? this.create();
-            if (!sound) return;
-            // Played first: playing applies the volume of its settings, which this one then replaces.
-            if (!sound.isPlaying) sound.play();
-            sound.setVolume(Math.min(1, volume));
-            sound.setPan(pan);
+            const context = this.context();
+            if (!context) return;
+            this.loadRecording(context);
+            if (this.recordingState === "ready") this.playRecording(volume, pan, passage);
+            else this.playLoop(context, volume, pan);
         } catch (error) {
             console.warn("The bells of the sleigh cannot be played", error);
             this.unavailable = true;
@@ -164,11 +186,24 @@ export class SleighBells {
         }
     }
 
-    private create(): LoopedSound | undefined {
-        const context = "context" in this.manager ? (this.manager.context as AudioContext | undefined) : undefined;
-        if (!context || typeof context.createBuffer !== "function") {
-            this.unavailable = true;
-            return undefined;
+    /** The recording follows its passage at the volume of the moment, 0 included: heard again when it comes closer. */
+    private playRecording(volume: number, pan: number, passage: SleighPassage): void {
+        if (this.loop?.isPlaying) this.loop.stop();
+        if (this.recordedPassage !== passage.id) {
+            this.recordedPassage = passage.id;
+            this.recording ??= this.manager.add(RECORDING_KEY, { volume: 0 }) as WebSound;
+            const seek = Math.max(0, passage.elapsedMs / 1000);
+            if (seek < this.recording.duration - RECORDING_TAIL_S) this.recording.play({ seek });
+        }
+        if (!this.recording?.isPlaying) return;
+        this.recording.setVolume(Math.min(1, Math.max(0, volume)));
+        this.recording.setPan(pan);
+    }
+
+    private playLoop(context: AudioContext, volume: number, pan: number): void {
+        if (!(volume > 0)) {
+            if (this.loop?.isPlaying) this.loop.stop();
+            return;
         }
         if (!this.cache.exists(BELLS_KEY)) {
             const samples = sleighBellSamples(context.sampleRate);
@@ -176,12 +211,52 @@ export class SleighBells {
             buffer.getChannelData(0).set(samples);
             this.cache.add(BELLS_KEY, buffer);
         }
-        this.sound = this.manager.add(BELLS_KEY, { loop: true, volume: 0 }) as LoopedSound;
-        return this.sound;
+        this.loop ??= this.manager.add(BELLS_KEY, { loop: true, volume: 0 }) as WebSound;
+        // Played first: playing applies the volume of its settings, which this one then replaces.
+        if (!this.loop.isPlaying) this.loop.play();
+        this.loop.setVolume(Math.min(1, volume));
+        this.loop.setPan(pan);
+    }
+
+    /** Fetches and decodes the recording once, the first time a sleigh flies; the made bells meanwhile. */
+    private loadRecording(context: AudioContext): void {
+        if (this.recordingState !== "none" || !this.recordingUrl) return;
+        if (this.cache.exists(RECORDING_KEY)) {
+            this.recordingState = "ready";
+            return;
+        }
+        this.recordingState = "loading";
+        this.fetchAudio(this.recordingUrl)
+            .then((data) => context.decodeAudioData(data))
+            .then((buffer) => {
+                if (!this.cache.exists(RECORDING_KEY)) this.cache.add(RECORDING_KEY, buffer);
+                this.recordingState = "ready";
+            })
+            .catch((error: unknown) => {
+                console.warn("The recording of the sleigh cannot be read: the game makes its bells", error);
+                this.recordingState = "failed";
+            });
+    }
+
+    private context(): AudioContext | undefined {
+        const context = "context" in this.manager ? (this.manager.context as AudioContext | undefined) : undefined;
+        if (!context || typeof context.createBuffer !== "function") {
+            this.unavailable = true;
+            return undefined;
+        }
+        return context;
+    }
+
+    private stopAll(): void {
+        if (this.loop?.isPlaying) this.loop.stop();
+        if (this.recording?.isPlaying) this.recording.stop();
+        this.recordedPassage = undefined;
     }
 
     public destroy(): void {
-        this.sound?.destroy();
-        this.sound = undefined;
+        this.loop?.destroy();
+        this.recording?.destroy();
+        this.loop = undefined;
+        this.recording = undefined;
     }
 }
