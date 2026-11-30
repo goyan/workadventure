@@ -326,6 +326,7 @@ const menu: BaseTranslation = {
             karaokeSpotlight: "Karaoke spotlight",
             wanderers: "Wandering animals and characters",
             callRing: "Repeated ring of calls",
+            sleigh: "Father Christmas's sleigh",
         },
         graphics: {
             renderQuality: "Display quality",

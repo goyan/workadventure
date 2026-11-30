@@ -552,6 +552,11 @@ const actionbar: DeepPartial<Translation["actionbar"]> = {
             ebb: "la mer redescend",
             backwash: "reflux vers la mer et retrait de l'eau laissée",
         },
+        sleigh: "Père Noël",
+        sleighHelp:
+            "Un traîneau tiré par six rennes traverse la carte en volant, d'un bord à l'autre, haut au-dessus des toits, avec son ombre au sol et une traînée d'étincelles. Toute la salle le voit passer au même endroit, en 15 à 25 secondes, et entend ses grelots, plus fort quand il passe près de son avatar (au volume de la météo). Le serveur choisit son trajet. Rien ne bouge au sol.",
+        sleighStart: "Faire passer le traîneau",
+        sleighGoing: "Le traîneau passe : encore {seconds} s",
         zombies: "Zombies",
         zombiesHelp:
             "Une horde de zombies traverse la carte dans la direction choisie : elle piétine l'herbe et couche les arbres sur son passage, sans toucher aux avatars ni au mobilier.",

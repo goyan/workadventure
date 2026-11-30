@@ -547,6 +547,11 @@ const actionbar = {
             ebb: "the sea goes down",
             backwash: "backwash to the sea, the water it left taken away",
         },
+        sleigh: "Father Christmas",
+        sleighHelp:
+            "A sleigh pulled by six reindeer flies across the map, from one edge to the other, high over the roofs, with its shadow on the ground and a trail of sparkles. The whole room sees it pass at the same place, in 15 to 25 seconds, and hears its bells, louder as it passes near their avatar (at the weather volume). The server chooses its path. Nothing moves on the ground.",
+        sleighStart: "Send the sleigh",
+        sleighGoing: "The sleigh is passing: {seconds} s left",
         zombies: "Zombies",
         zombiesHelp:
             "A horde of zombies crosses the map in the chosen direction: it tramples the grass and lays the trees down on its way, without touching avatars or furniture.",

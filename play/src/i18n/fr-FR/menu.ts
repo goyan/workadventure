@@ -342,6 +342,7 @@ const menu: DeepPartial<Translation["menu"]> = {
             karaokeSpotlight: "Projecteur du karaoké",
             wanderers: "Animaux et personnages qui se promènent",
             callRing: "Sonnerie répétée des appels",
+            sleigh: "Traîneau du père Noël",
         },
         graphics: {
             renderQuality: "Qualité d’affichage",

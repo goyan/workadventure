@@ -41,6 +41,7 @@ describe("PixelIcons", () => {
                 "rod",
                 "shorts",
                 "skateboard",
+                "sleigh",
                 "snowflake",
                 "swimwear",
                 "torch",

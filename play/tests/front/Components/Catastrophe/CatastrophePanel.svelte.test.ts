@@ -86,6 +86,10 @@ vi.mock("../../../../src/i18n/i18n-svelte", () => {
                 zombiesStop: label("Stop the horde"),
                 zombiesGoing: ({ walking, minutes, seconds }: Record<string, number>) =>
                     `Horde under way: ${walking} zombies walking, ${minutes} min ${seconds} s to go`,
+                sleigh: label("Father Christmas"),
+                sleighHelp: label("A sleigh pulled by six reindeer flies across the map"),
+                sleighStart: label("Send the sleigh"),
+                sleighGoing: ({ seconds }: { seconds: number }) => `The sleigh is passing: ${seconds} s left`,
                 tsunami: label("Tsunami"),
                 tsunamiMetresLabel: label("Height of the tsunami at the coast"),
                 tsunamiMetres: ({ metres }: { metres: number }) => `${metres} m at the coast`,
@@ -124,6 +128,8 @@ const { startTsunami, stopTsunami } = vi.hoisted(() => ({ startTsunami: vi.fn(),
 vi.mock("../../../../src/front/Components/Catastrophe/tsunamiActions", () => ({ startTsunami, stopTsunami }));
 const { startZombies, stopZombies } = vi.hoisted(() => ({ startZombies: vi.fn(), stopZombies: vi.fn() }));
 vi.mock("../../../../src/front/Components/Catastrophe/zombieActions", () => ({ startZombies, stopZombies }));
+const { startSleigh } = vi.hoisted(() => ({ startSleigh: vi.fn() }));
+vi.mock("../../../../src/front/Components/Catastrophe/sleighActions", () => ({ startSleigh }));
 
 vi.mock("../../../../src/front/Components/Catastrophe/WeatherTab.svelte", async () => ({
     default: ((await import("./WeatherTabStub.svelte")) as { default: unknown }).default,
@@ -145,6 +151,7 @@ import {
     zombieMinutesStore,
     zombieShownStore,
     tsunamiShownStore,
+    sleighSecondsLeftStore,
     downpourWholeMapStore,
     drainRadiusTilesStore,
     meteorRadiusTilesStore,
@@ -225,6 +232,7 @@ afterEach(async () => {
     zombieMinutesStore.set(6);
     zombieHeadingStore.set(270);
     zombieShownStore.set(undefined);
+    sleighSecondsLeftStore.set(undefined);
 });
 
 describe("CatastrophePanel", () => {
@@ -474,6 +482,34 @@ describe("CatastrophePanel", () => {
         zombieShownStore.set(undefined);
         flushSync();
         expect(target.querySelector('[data-testid="catastrophe-zombies-stop"]')).toBeNull();
+    });
+
+    it("sends the sleigh over the map, says how long it still flies, and offers another once it left", () => {
+        renderOpen();
+        const tile = target.querySelector<HTMLButtonElement>('[data-testid="catastrophe-sleigh"]');
+        expect(tile?.textContent).toContain("Father Christmas");
+        tile?.click();
+        flushSync();
+        // It flies over the whole map, the way the server draws: nothing is armed, its help shows.
+        expect(get(armedCatastropheStore)).toBeUndefined();
+        expect(help()?.textContent).toContain("six reindeer");
+        target.querySelector<HTMLButtonElement>('[data-testid="catastrophe-sleigh-start"]')?.click();
+        expect(startSleigh).toHaveBeenCalledTimes(1);
+        sleighSecondsLeftStore.set(12);
+        flushSync();
+        expect(target.querySelector('[data-testid="catastrophe-sleigh-going"]')?.textContent).toContain(
+            "The sleigh is passing: 12 s left",
+        );
+        // While it flies, no second one.
+        expect(target.querySelector('[data-testid="catastrophe-sleigh-start"]')).toBeNull();
+        sleighSecondsLeftStore.set(undefined);
+        flushSync();
+        expect(target.querySelector('[data-testid="catastrophe-sleigh-going"]')).toBeNull();
+        expect(target.querySelector('[data-testid="catastrophe-sleigh-start"]')).not.toBeNull();
+        // Its place is shared with the other crossings: opening the horde closes it.
+        target.querySelector<HTMLButtonElement>('[data-testid="catastrophe-zombies"]')?.click();
+        flushSync();
+        expect(target.querySelector('[data-testid="catastrophe-sleigh-start"]')).toBeNull();
     });
 
     it("shows the settings of the hurricane or of the zombies, never both", () => {

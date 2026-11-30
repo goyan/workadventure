@@ -26,6 +26,8 @@ import {
     METEOR_FALL_MS,
     meteorShape,
     METEORS_PER_ROOM,
+    SLEIGH_TELL_MS,
+    sleighCrossing,
     TERRAIN_CELL,
     TILE_PX,
     TSUNAMI_TELL_MS,
@@ -66,6 +68,7 @@ import type {
     Downpour,
     Drain,
     Hurricane,
+    Sleigh,
     Tsunami,
     ZombieHorde,
     ZombieLogEntry,
@@ -213,6 +216,11 @@ export class CatastropheManager {
     /** The tsunami coming in from the sea, one a room, and what tells the room about it once a second. */
     private wave: Tsunami | undefined;
     private waveTimer: ReturnType<typeof setInterval> | undefined;
+    /** The sleigh flying over the map, one a room, and what tells the room about it once a second. */
+    private flight: Sleigh | undefined;
+    private flightTimer: ReturnType<typeof setInterval> | undefined;
+    /** The luck of the server: which way a sleigh flies. */
+    private random: () => number = Math.random;
     /** How many times faster the hurricane goes (the speed of the map, hurricaneTimesOf): given by the room. */
     private hurricaneTimes: () => number = () => 1;
     /** The horde of zombies crossing the map, one a room, what tells the room about it, and when its water was told. */
@@ -897,6 +905,83 @@ export class CatastropheManager {
         if (left <= 0) this.endTsunami();
     }
 
+    /** The luck of the room (tests give theirs). */
+    public randomWith(random: () => number): void {
+        this.random = random;
+    }
+
+    /**
+     * A player sends the sleigh over the map: it comes in now, past an edge, and flies to past the other, the way the
+     * server draws (sleighCrossing). The room is told at once, then once a second while it flies, and once more when
+     * it left. One a room: false while one flies, before the map is read, or once the room stopped.
+     */
+    public startSleigh(): boolean {
+        if (this.stopped || this.sleigh()) return false;
+        const size = this.mapSize();
+        if (!size) return false;
+        this.flight = {
+            id: this.nextId++,
+            startedAt: this.now(),
+            ...sleighCrossing(size.width, size.height, this.random),
+        };
+        this.tellSleigh();
+        if (!this.flightTimer) {
+            this.flightTimer = setInterval(() => {
+                try {
+                    this.tellSleigh();
+                } catch (error) {
+                    console.error("The sleigh of the room could not be told", error);
+                }
+            }, SLEIGH_TELL_MS);
+            // A sleigh must never keep the process alive.
+            this.flightTimer.unref?.();
+        }
+        return true;
+    }
+
+    /** The sleigh flying over the map now; undefined once it left. */
+    public sleigh(): Sleigh | undefined {
+        const flight = this.flight;
+        if (flight && this.now() >= flight.startedAt + flight.durationMs) return undefined;
+        return flight;
+    }
+
+    private endSleigh(): void {
+        this.flight = undefined;
+        if (this.flightTimer) clearInterval(this.flightTimer);
+        this.flightTimer = undefined;
+    }
+
+    /** Tells the room the sleigh, and how long it still flies: 0 once it left, and then it is forgotten. */
+    private tellSleigh(flight = this.flight): void {
+        if (!flight) return this.endSleigh();
+        const left = Math.max(0, flight.startedAt + flight.durationMs - this.now());
+        this.room.sendSubMessageToRoom({
+            message: {
+                $case: "catastropheMessage",
+                catastropheMessage: {
+                    id: flight.id,
+                    kind: CatastropheKind.CATASTROPHE_SLEIGH,
+                    x: Math.round(flight.fromX),
+                    y: Math.round(flight.fromY),
+                    impactInMs: Math.round(left),
+                    radiusTiles: 0,
+                    wholeMap: true,
+                    sleigh: {
+                        startedAt: flight.startedAt,
+                        durationMs: flight.durationMs,
+                        fromX: flight.fromX,
+                        fromY: flight.fromY,
+                        toX: flight.toX,
+                        toY: flight.toY,
+                        seed: flight.seed,
+                    },
+                },
+            },
+        });
+        if (left <= 0) this.endSleigh();
+    }
+
     /** The ground of the map as a horde reads it is made with the room (its ground): it is given here. */
     public zombieTerrainWith(
         terrain: (
@@ -1433,6 +1518,7 @@ export class CatastropheManager {
         if (kind === CatastropheKind.CATASTROPHE_HURRICANE)
             return hurricane ? this.startHurricane(hurricane, x, y) : false;
         if (kind === CatastropheKind.CATASTROPHE_TSUNAMI) return tsunami ? this.startTsunami(tsunami) : false;
+        if (kind === CatastropheKind.CATASTROPHE_SLEIGH) return this.startSleigh();
         return this.launch(kind, x, y, radiusTiles);
     }
 
@@ -1516,6 +1602,7 @@ export class CatastropheManager {
         this.holding.clear();
         this.endHurricane();
         this.endTsunami();
+        this.endSleigh();
         this.endZombies();
     }
 }

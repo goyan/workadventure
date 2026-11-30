@@ -60,6 +60,7 @@
         zombieHeadingStore,
         zombieMinutesStore,
         zombieShownStore,
+        sleighSecondsLeftStore,
     } from "../../Stores/CatastropheStore";
     import { terrainWaterStatsStore } from "../../Stores/TerrainEditorStore";
     import { compassPointOf } from "../../Phaser/Game/Weather/WindDirection";
@@ -70,6 +71,7 @@
     import { startHurricane, stopHurricane } from "./hurricaneActions";
     import { startTsunami, stopTsunami } from "./tsunamiActions";
     import { startZombies, stopZombies } from "./zombieActions";
+    import { startSleigh } from "./sleighActions";
     import WeatherTab from "./WeatherTab.svelte";
 
     const shown = $derived($catastrophePanelStore);
@@ -95,6 +97,7 @@
             hurricaneOpen = false;
             tsunamiOpen = false;
             zombiesOpen = false;
+            sleighOpen = false;
         }
     });
     /**
@@ -107,6 +110,7 @@
         if (hurricaneOpen) {
             tsunamiOpen = false;
             zombiesOpen = false;
+            sleighOpen = false;
             disarmCatastrophe();
         }
     }
@@ -117,6 +121,7 @@
         if (tsunamiOpen) {
             hurricaneOpen = false;
             zombiesOpen = false;
+            sleighOpen = false;
             disarmCatastrophe();
         }
     }
@@ -127,6 +132,18 @@
         if (zombiesOpen) {
             hurricaneOpen = false;
             tsunamiOpen = false;
+            sleighOpen = false;
+            disarmCatastrophe();
+        }
+    }
+    /** The sleigh, in the same place: it flies over the whole map, the way the server draws, not from a point. */
+    let sleighOpen = $state(false);
+    function toggleSleigh(): void {
+        sleighOpen = !sleighOpen;
+        if (sleighOpen) {
+            hurricaneOpen = false;
+            tsunamiOpen = false;
+            zombiesOpen = false;
             disarmCatastrophe();
         }
     }
@@ -291,15 +308,17 @@
               ? $LL.actionbar.catastrophe.tsunamiHelp()
               : zombiesOpen
                 ? $LL.actionbar.catastrophe.zombiesHelp()
-                : ballArmed
-                  ? $LL.actionbar.catastrophe.ballArmedHelp()
-                  : coldArmed
-                    ? $LL.actionbar.catastrophe.coldArmedHelp()
-                    : downpourArmed || drainArmed
-                      ? $LL.actionbar.catastrophe.downpourArmedHelp()
-                      : meteorArmed || fireballArmed || fireArmed
-                        ? $LL.actionbar.catastrophe.armedHelp()
-                        : $LL.actionbar.catastrophe.idleHelp(),
+                : sleighOpen
+                  ? $LL.actionbar.catastrophe.sleighHelp()
+                  : ballArmed
+                    ? $LL.actionbar.catastrophe.ballArmedHelp()
+                    : coldArmed
+                      ? $LL.actionbar.catastrophe.coldArmedHelp()
+                      : downpourArmed || drainArmed
+                        ? $LL.actionbar.catastrophe.downpourArmedHelp()
+                        : meteorArmed || fireballArmed || fireArmed
+                          ? $LL.actionbar.catastrophe.armedHelp()
+                          : $LL.actionbar.catastrophe.idleHelp(),
     );
 
     /** What the panel says of the cold air lying on the map: its temperature, and how long it still has. */
@@ -492,6 +511,18 @@
                     >
                         <PixelIcon name="zombie" size={16} />
                         <span>{$LL.actionbar.catastrophe.zombies()}</span>
+                    </button>
+                    <button
+                        type="button"
+                        class="flex items-center gap-1 rounded-full px-2 py-1 {sleighOpen
+                            ? 'bg-white/30 ring-1 ring-white'
+                            : 'bg-white/10 hover:bg-white/20'}"
+                        aria-pressed={sleighOpen}
+                        data-testid="catastrophe-sleigh"
+                        onclick={toggleSleigh}
+                    >
+                        <PixelIcon name="sleigh" size={16} />
+                        <span>{$LL.actionbar.catastrophe.sleigh()}</span>
                     </button>
                     {#if hurricaneOpen}
                         <span class="flex basis-full flex-wrap items-center gap-x-3 gap-y-1.5">
@@ -693,6 +724,17 @@
                                 </button>
                             {/if}
                         </span>
+                    {:else if sleighOpen}
+                        {#if $sleighSecondsLeftStore === undefined}
+                            <button
+                                type="button"
+                                class="rounded-full bg-white/10 px-2 py-1 hover:bg-white/20"
+                                data-testid="catastrophe-sleigh-start"
+                                onclick={startSleigh}
+                            >
+                                {$LL.actionbar.catastrophe.sleighStart()}
+                            </button>
+                        {/if}
                     {:else if sized === "downpour"}
                         <label class="flex items-center gap-1 whitespace-nowrap">
                             <input
@@ -832,6 +874,14 @@
                             >
                                 {$LL.actionbar.catastrophe.hurricaneStop()}
                             </button>
+                        </span>
+                    {/if}
+                    {#if $sleighSecondsLeftStore !== undefined}
+                        <!-- The sleigh flies over the map: how long it still flies. -->
+                        <span class="flex basis-full items-center gap-2">
+                            <span class="tabular-nums" data-testid="catastrophe-sleigh-going"
+                                >{$LL.actionbar.catastrophe.sleighGoing({ seconds: $sleighSecondsLeftStore })}</span
+                            >
                         </span>
                     {/if}
                     {#if tsunamiGoing !== undefined}

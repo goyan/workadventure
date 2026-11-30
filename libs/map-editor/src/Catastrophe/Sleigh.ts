@@ -1,0 +1,139 @@
+/**
+ * A sleigh pulled by reindeer flies over the map, from an edge to the other, high over the roofs: a seasonal show,
+ * nothing on the ground moves for it. The server decides it (where it comes in, which way it goes, when) and tells
+ * the room; every browser draws the same sleigh at the same place at the same instant, from a few figures, and rings
+ * its bells louder as it passes closer to its avatar.
+ */
+
+/** How fast the sleigh flies over the map, in map pixels a second (some 11 tiles). */
+export const SLEIGH_SPEED_PX_PER_S = 360;
+/** A crossing lasts at least this long and at most this long (ms), whatever the size of the map. */
+export const SLEIGH_MIN_MS = 15_000;
+export const SLEIGH_MAX_MS = 25_000;
+/**
+ * The sleigh comes in and goes out this far past the edges of the map (map pixels): its team is seen whole as it
+ * enters, and leaves the map whole.
+ */
+export const SLEIGH_MARGIN_PX = 320;
+/** It flies at most this far from east or west (degrees): seen from the side, its team must not fly up the screen. */
+export const SLEIGH_MOST_SLANT_DEGREES = 30;
+/** The room is told the sleigh once a second while it flies, as it is told a tsunami. */
+export const SLEIGH_TELL_MS = 1000;
+
+/** A sleigh crossing a map, as the server keeps it and tells it. */
+export interface Sleigh {
+    id: number;
+    /** When it comes in (ms, the time of the server), and how long it takes to cross (ms). */
+    startedAt: number;
+    durationMs: number;
+    /** Where it comes in and where it goes out (map pixels, past the edges). */
+    fromX: number;
+    fromY: number;
+    toX: number;
+    toY: number;
+    /** The luck of its flight (the twinkles of its trail): the same for every browser. */
+    seed: number;
+}
+
+/** Where a sleigh is: the point of the ground under it (map pixels), how far it has come (0 to 1) and which way. */
+export interface SleighPlace {
+    x: number;
+    y: number;
+    progress: number;
+    /** The way it flies, a unit vector (east, south). */
+    dirX: number;
+    dirY: number;
+}
+
+/**
+ * The way a sleigh crosses a map of that size (pixels): east or west, at most SLEIGH_MOST_SLANT_DEGREES from it, over
+ * a point in the middle of the map, from past an edge to past the other. `random` gives numbers in [0, 1): the luck
+ * of the server.
+ */
+export function sleighCrossing(
+    width: number,
+    height: number,
+    random: () => number,
+): Pick<Sleigh, "durationMs" | "fromX" | "fromY" | "toX" | "toY" | "seed"> {
+    const east = random() < 0.5;
+    const slant = ((random() * 2 - 1) * SLEIGH_MOST_SLANT_DEGREES * Math.PI) / 180;
+    const dirX = (east ? 1 : -1) * Math.cos(slant);
+    const dirY = Math.sin(slant);
+    // Over a point of the middle of the map: it is seen from most of it.
+    const anchorX = width * (0.25 + 0.5 * random());
+    const anchorY = height * (0.25 + 0.5 * random());
+    // How far the line goes each way before it is past the edges of the map, and their margin.
+    const reach = (sign: number): number => {
+        let best = Number.POSITIVE_INFINITY;
+        const ex = sign * dirX;
+        const ey = sign * dirY;
+        if (ex > 1e-9) best = Math.min(best, (width + SLEIGH_MARGIN_PX - anchorX) / ex);
+        if (ex < -1e-9) best = Math.min(best, (-SLEIGH_MARGIN_PX - anchorX) / ex);
+        if (ey > 1e-9) best = Math.min(best, (height + SLEIGH_MARGIN_PX - anchorY) / ey);
+        if (ey < -1e-9) best = Math.min(best, (-SLEIGH_MARGIN_PX - anchorY) / ey);
+        return Number.isFinite(best) ? best : 0;
+    };
+    const ahead = reach(1);
+    const behind = reach(-1);
+    return {
+        durationMs: sleighDurationMs(ahead + behind),
+        fromX: anchorX - dirX * behind,
+        fromY: anchorY - dirY * behind,
+        toX: anchorX + dirX * ahead,
+        toY: anchorY + dirY * ahead,
+        seed: Math.floor(random() * 0x1_0000_0000) >>> 0,
+    };
+}
+
+/** How long a sleigh takes to fly that far (map pixels), within SLEIGH_MIN_MS and SLEIGH_MAX_MS. */
+export function sleighDurationMs(lengthPx: number): number {
+    const ms = Number.isFinite(lengthPx) ? (lengthPx / SLEIGH_SPEED_PX_PER_S) * 1000 : SLEIGH_MAX_MS;
+    return Math.round(Math.min(SLEIGH_MAX_MS, Math.max(SLEIGH_MIN_MS, ms)));
+}
+
+/** Where the sleigh is at that time of the server (ms): undefined before it came in and once it went out. */
+export function sleighAt(sleigh: Sleigh, now: number): SleighPlace | undefined {
+    if (!(sleigh.durationMs > 0)) return undefined;
+    const progress = (now - sleigh.startedAt) / sleigh.durationMs;
+    if (!(progress >= 0 && progress <= 1)) return undefined;
+    const dx = sleigh.toX - sleigh.fromX;
+    const dy = sleigh.toY - sleigh.fromY;
+    const length = Math.hypot(dx, dy);
+    return {
+        x: sleigh.fromX + dx * progress,
+        y: sleigh.fromY + dy * progress,
+        progress,
+        dirX: length > 0 ? dx / length : 1,
+        dirY: length > 0 ? dy / length : 0,
+    };
+}
+
+/**
+ * A sleigh as told: undefined when a figure is missing or absurd (a message of a newer or broken server); its length
+ * kept within what a crossing may last.
+ */
+export function sleighOf(
+    id: number,
+    told: {
+        startedAt: number;
+        durationMs: number;
+        fromX: number;
+        fromY: number;
+        toX: number;
+        toY: number;
+        seed: number;
+    },
+): Sleigh | undefined {
+    const figures = [told.startedAt, told.durationMs, told.fromX, told.fromY, told.toX, told.toY];
+    if (!figures.every(Number.isFinite) || !(told.durationMs > 0)) return undefined;
+    return {
+        id,
+        startedAt: told.startedAt,
+        durationMs: Math.min(SLEIGH_MAX_MS, Math.max(SLEIGH_MIN_MS, told.durationMs)),
+        fromX: told.fromX,
+        fromY: told.fromY,
+        toX: told.toX,
+        toY: told.toY,
+        seed: told.seed >>> 0,
+    };
+}

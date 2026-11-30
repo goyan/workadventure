@@ -15,6 +15,9 @@ import {
     HURRICANE_TELL_MS,
     METEOR_FALL_MS,
     METEORS_PER_ROOM,
+    SLEIGH_MARGIN_PX,
+    SLEIGH_MIN_MS,
+    SLEIGH_TELL_MS,
     TSUNAMI_BACKWASH_MS,
     TSUNAMI_MAX_METRES,
     TSUNAMI_MAX_MINUTES,
@@ -908,6 +911,48 @@ describe("CatastropheManager, a hurricane sped up by the speed of the map", () =
         const told = sent[sent.length - 1];
         expect(Number.isInteger(told.hurricane?.startedAt)).toBe(false);
         expect(Number.isInteger(told.impactInMs)).toBe(true);
+    });
+});
+
+describe("CatastropheManager, sleighs", () => {
+    const SLEIGH = CatastropheKind.CATASTROPHE_SLEIGH;
+
+    it("sends a sleigh over the map, told to the room once a second until it left", () => {
+        const { manager, sent } = harness();
+        // Eastwards, level, over the middle of the 640 × 480 map: 1 280 px, the shortest crossing.
+        manager.randomWith(() => 0.25);
+        expect(manager.request(1, SLEIGH, -1, -1, 0, true)).toBe(true);
+        expect(sent).toHaveLength(1);
+        expect(sent[0]).toMatchObject({ kind: SLEIGH, impactInMs: SLEIGH_MIN_MS, wholeMap: true });
+        expect(sent[0].sleigh).toMatchObject({
+            startedAt: 0,
+            durationMs: SLEIGH_MIN_MS,
+            fromX: -SLEIGH_MARGIN_PX,
+            toX: 640 + SLEIGH_MARGIN_PX,
+        });
+        expect(manager.sleigh()).toMatchObject({ startedAt: 0, durationMs: SLEIGH_MIN_MS });
+        vi.advanceTimersByTime(SLEIGH_TELL_MS);
+        expect(sent).toHaveLength(2);
+        expect(sent[1].impactInMs).toBe(SLEIGH_MIN_MS - SLEIGH_TELL_MS);
+        expect(sent[1].sleigh).toStrictEqual(sent[0].sleigh);
+        vi.advanceTimersByTime(SLEIGH_MIN_MS);
+        expect(manager.sleigh()).toBeUndefined();
+        expect(sent[sent.length - 1].impactInMs).toBe(0);
+        const told = sent.length;
+        vi.advanceTimersByTime(5 * SLEIGH_TELL_MS);
+        expect(sent).toHaveLength(told);
+        // Gone: another one may fly.
+        expect(manager.request(1, SLEIGH, -1, -1, 0, true)).toBe(true);
+    });
+
+    it("one a room: refused while one flies, before the map is read, and once the room stops", () => {
+        const { manager } = harness();
+        expect(manager.request(1, SLEIGH, -1, -1, 0, true)).toBe(true);
+        expect(manager.request(2, SLEIGH, -1, -1, 0, true)).toBe(false);
+        manager.stop();
+        expect(manager.sleigh()).toBeUndefined();
+        expect(manager.request(1, SLEIGH, -1, -1, 0, true)).toBe(false);
+        expect(harness(() => undefined).manager.request(1, SLEIGH, -1, -1, 0, true)).toBe(false);
     });
 });
 

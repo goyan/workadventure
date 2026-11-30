@@ -201,6 +201,7 @@ import {
     tsunamiShownStore,
     zombieShownStore,
     pointerFloodRiseStore,
+    sleighSecondsLeftStore,
 } from "@wa/front/Stores/CatastropheStore";
 import { refreshPromptStore } from "@wa/front/Stores/RefreshPromptStore";
 import { mapDeletedPromptStore } from "@wa/front/Stores/MapDeletedPromptStore";
@@ -313,6 +314,7 @@ import {
     footstepVolumeStore,
     jungleVolumeStore,
     notificationSoundVolumeStore,
+    weatherVolumeStore,
 } from "@wa/front/Stores/SoundEffectsStore";
 import { waterCycleNow } from "@wa/front/Phaser/Game/Weather/Frost";
 import { karaokeSingerActiveStore } from "../../Karaoke/KaraokeGameStore";
@@ -333,7 +335,7 @@ import {
     terrainWaterStatsStore,
 } from "../../Stores/TerrainEditorStore";
 import { jungleEnabledStore } from "../../Stores/JungleStore";
-import { isEffectShown, pixelReliefStore } from "../../Stores/EffectsStore";
+import { effectShownStores, isEffectShown, pixelReliefStore } from "../../Stores/EffectsStore";
 import { fireConditionsStore } from "../../Stores/FireConditionsStore";
 import { basicActiveStore, basicModeStore, isBasicActive } from "../../Stores/BasicModeStore";
 import {
@@ -527,6 +529,7 @@ import { HurricaneView, seaHurricaneOf } from "./Catastrophe/HurricaneView";
 import { ZombieReceiver, zombieDartAsked, zombieWholeAsked } from "./Catastrophe/ZombieReceiver";
 import { zombieDartOf } from "./Catastrophe/ZombieDartShot";
 import { ZombieView } from "./Catastrophe/ZombieView";
+import { SleighView } from "./Catastrophe/SleighView";
 import { zombieShoveOf, zombieShownOf } from "./Catastrophe/ZombieShown";
 import { FireTorchView } from "./Catastrophe/FireTorchView";
 import { ROD_EQUIPPED_VARIABLE } from "./Fishing/FishingProtocol";
@@ -784,6 +787,7 @@ export class GameScene extends DirtyScene {
     private coldView: ColdView | undefined;
     private hurricaneReceiver: HurricaneReceiver | undefined;
     private tsunamiReceiver: TsunamiReceiver | undefined;
+    private sleighView: SleighView | undefined;
     private hurricaneView: HurricaneView | undefined;
     /** The debris the wind of a hurricane (or a wind of the map strong enough) carries, drawn here alone. */
     private hurricaneDebris: HurricaneDebris | undefined;
@@ -2036,6 +2040,9 @@ export class GameScene extends DirtyScene {
         this.tsunamiReceiver?.destroy();
         this.tsunamiReceiver = undefined;
         tsunamiShownStore.set(undefined);
+        this.sleighView?.destroy();
+        this.sleighView = undefined;
+        sleighSecondsLeftStore.set(undefined);
         this.hurricaneView?.destroy();
         this.hurricaneView = undefined;
         this.hurricaneDebris?.destroy();
@@ -2624,6 +2631,7 @@ export class GameScene extends DirtyScene {
             this.ballView?.update(time);
             this.coldView?.update(time);
             this.fireTorchView?.update(time);
+            this.sleighView?.update(time);
             this.nightManager?.update(time);
             this.lampManager?.update(time);
             this.gameSwitches?.update(time);
@@ -5581,6 +5589,20 @@ export class GameScene extends DirtyScene {
             ),
         );
         this.tsunamiReceiver = tsunamiReceiver;
+        // The sleigh of the room, flying over the map: seen and heard by everyone at the same place.
+        this.sleighView?.destroy();
+        const sleighView = new SleighView(this, {
+            listener: () => (this.CurrentPlayer ? { x: this.CurrentPlayer.x, y: this.CurrentPlayer.y } : undefined),
+            // Its bells are heard at the volume of the weather; the same guards as the other sound effects.
+            bellsVolume: () =>
+                localUserStore.getBlockAudio() || get(mapEditorModeStore) || !get(effectShownStores.sleigh)
+                    ? 0
+                    : get(weatherVolumeStore),
+            shown: () => !get(mapEditorModeStore) && isEffectShown("sleigh"),
+            reducedMotion: () => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false,
+            tellSecondsLeft: (seconds) => sleighSecondsLeftStore.set(seconds),
+        });
+        this.sleighView = sleighView;
         // The horde of zombies of the room: its crowd stepped here as on the server, from what it tells.
         this.zombieReceiver?.destroy();
         this.zombieView?.destroy();
@@ -5623,6 +5645,7 @@ export class GameScene extends DirtyScene {
             else if (message.kind === CatastropheKind.CATASTROPHE_HURRICANE) hurricaneReceiver.report(message);
             else if (message.kind === CatastropheKind.CATASTROPHE_TSUNAMI) tsunamiReceiver.report(message);
             else if (message.kind === CatastropheKind.CATASTROPHE_ZOMBIES) zombieReceiver.report(message);
+            else if (message.kind === CatastropheKind.CATASTROPHE_SLEIGH) sleighView.report(message);
             else if (message.kind === CatastropheKind.CATASTROPHE_FIRE) fireTorchView.report(message, this.time.now);
             else if (message.kind === CatastropheKind.CATASTROPHE_ICE_BREAK) {
                 // The ice another player broke (or ours, told back): the same hole for everyone.
