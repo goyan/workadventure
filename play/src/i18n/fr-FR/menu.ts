@@ -42,7 +42,7 @@ const menu: DeepPartial<Translation["menu"]> = {
             skateboard: "Skateboard",
             airplane: "Moteur de l’avion",
             weather: "Météo et nature",
-            weatherHint: "Oiseaux, pluie, orage, nuit",
+            weatherHint: "Oiseaux, pluie, orage, nuit, grelots du traîneau",
             doors: "Portes",
             mapSounds: "Sons posés sur la carte",
             mapSoundsHint: "Zones et objets qui jouent un son",

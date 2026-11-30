@@ -1,7 +1,7 @@
 import * as Phaser from "phaser";
 import * as Sentry from "@sentry/svelte";
 import type { CatastropheMessage } from "@workadventure/messages";
-import { DEPTH_NIGHT_INDEX } from "../DepthIndexes";
+import { DEPTH_FAR_FOG_INDEX } from "../DepthIndexes";
 import {
     SLEIGH_FRAME_HEIGHT,
     SLEIGH_FRAME_WIDTH,
@@ -25,11 +25,12 @@ const BOB_MS = 1600;
 /** One image of the gallop lasts this long (ms): the same image for everyone, on the clock of the server. */
 const GALLOP_MS = 110;
 /**
- * Over the roofs and the night veil (the team is seen at night, its colours as by day: a show), under the bubbles of
- * the conversations. The sparkles just under it.
+ * Over the roofs, the night veil, the lights of the lamps and the fog of the buildings seen from far (the team is seen
+ * at night, its colours as by day: a show), under the padlocks of the doors and the bubbles of the conversations. The
+ * sparkles just under it.
  */
-const TEAM_DEPTH = DEPTH_NIGHT_INDEX + 3;
-const SPARKLE_DEPTH = DEPTH_NIGHT_INDEX + 2.5;
+const TEAM_DEPTH = DEPTH_FAR_FOG_INDEX + 5;
+const SPARKLE_DEPTH = DEPTH_FAR_FOG_INDEX + 4;
 /** The shadow lies on the ground, with the shadows of what walks (SkyMovingShadows, 0.72), under the avatars. */
 const SHADOW_DEPTH = 0.73;
 const SHADOW_ALPHA = 0.3;

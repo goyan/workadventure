@@ -33,6 +33,22 @@ describe("Sleigh", () => {
         expect(west.toX).toBeCloseTo(-SLEIGH_MARGIN_PX);
     });
 
+    it("flies over the point asked for when it is on the map, over the middle of the map otherwise", () => {
+        // Eastwards and level: its line is the height of the point it flies over.
+        const over = sleighCrossing(3200, 1600, luck(0.25, 0.5, 0.5, 0.5, 0.5), { x: 100, y: 1500 });
+        expect(over.fromY).toBeCloseTo(1500);
+        expect(over.toY).toBeCloseTo(1500);
+        expect(over.fromX).toBeCloseTo(-SLEIGH_MARGIN_PX);
+        for (const off of [
+            { x: -1, y: -1 },
+            { x: 3201, y: 10 },
+            { x: Number.NaN, y: 10 },
+        ]) {
+            const middle = sleighCrossing(3200, 1600, luck(0.25, 0.5, 0.5, 0.5, 0.5), off);
+            expect(middle.fromY).toBeCloseTo(800);
+        }
+    });
+
     it("never flies steeper than its slant, and leaves past the edges whichever way it goes", () => {
         for (let i = 0; i < 200; i++) {
             let state = i * 7919 + 1;

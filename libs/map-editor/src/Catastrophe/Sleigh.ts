@@ -47,21 +47,33 @@ export interface SleighPlace {
 
 /**
  * The way a sleigh crosses a map of that size (pixels): east or west, at most SLEIGH_MOST_SLANT_DEGREES from it, over
- * a point in the middle of the map, from past an edge to past the other. `random` gives numbers in [0, 1): the luck
- * of the server.
+ * the point asked for (where the player who sends it looks, so that they see it pass), or over a point in the middle
+ * of the map when that one is not on the map; from past an edge to past the other. `random` gives numbers in [0, 1):
+ * the luck of the server.
  */
 export function sleighCrossing(
     width: number,
     height: number,
     random: () => number,
+    over?: { x: number; y: number },
 ): Pick<Sleigh, "durationMs" | "fromX" | "fromY" | "toX" | "toY" | "seed"> {
     const east = random() < 0.5;
     const slant = ((random() * 2 - 1) * SLEIGH_MOST_SLANT_DEGREES * Math.PI) / 180;
     const dirX = (east ? 1 : -1) * Math.cos(slant);
     const dirY = Math.sin(slant);
-    // Over a point of the middle of the map: it is seen from most of it.
-    const anchorX = width * (0.25 + 0.5 * random());
-    const anchorY = height * (0.25 + 0.5 * random());
+    const onMap =
+        over !== undefined &&
+        Number.isFinite(over.x) &&
+        Number.isFinite(over.y) &&
+        over.x >= 0 &&
+        over.y >= 0 &&
+        over.x <= width &&
+        over.y <= height;
+    // Otherwise over a point of the middle of the map: it is seen from most of it.
+    const middleX = width * (0.25 + 0.5 * random());
+    const middleY = height * (0.25 + 0.5 * random());
+    const anchorX = onMap ? over.x : middleX;
+    const anchorY = onMap ? over.y : middleY;
     // How far the line goes each way before it is past the edges of the map, and their margin.
     const reach = (sign: number): number => {
         let best = Number.POSITIVE_INFINITY;

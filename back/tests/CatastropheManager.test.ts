@@ -919,7 +919,7 @@ describe("CatastropheManager, sleighs", () => {
 
     it("sends a sleigh over the map, told to the room once a second until it left", () => {
         const { manager, sent } = harness();
-        // Eastwards, level, over the middle of the 640 × 480 map: 1 280 px, the shortest crossing.
+        // Eastwards, 15° off level, over the middle of the 640 × 480 map: some 1 300 px, the shortest crossing.
         manager.randomWith(() => 0.25);
         expect(manager.request(1, SLEIGH, -1, -1, 0, true)).toBe(true);
         expect(sent).toHaveLength(1);
@@ -943,6 +943,15 @@ describe("CatastropheManager, sleighs", () => {
         expect(sent).toHaveLength(told);
         // Gone: another one may fly.
         expect(manager.request(1, SLEIGH, -1, -1, 0, true)).toBe(true);
+    });
+
+    it("flies over the point its player looks at, when it is on the map", () => {
+        const { manager, sent } = harness();
+        // Eastwards, then level.
+        const luck = [0.25, 0.5];
+        manager.randomWith(() => luck.shift() ?? 0.5);
+        expect(manager.request(1, SLEIGH, 100, 420, 0, true)).toBe(true);
+        expect(sent[0].sleigh).toMatchObject({ fromY: 420, toY: 420 });
     });
 
     it("one a room: refused while one flies, before the map is read, and once the room stops", () => {

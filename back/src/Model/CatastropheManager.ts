@@ -911,18 +911,19 @@ export class CatastropheManager {
     }
 
     /**
-     * A player sends the sleigh over the map: it comes in now, past an edge, and flies to past the other, the way the
-     * server draws (sleighCrossing). The room is told at once, then once a second while it flies, and once more when
-     * it left. One a room: false while one flies, before the map is read, or once the room stopped.
+     * A player sends the sleigh over the map: it comes in now, past an edge, and flies to past the other over the
+     * point they look at (x, y in map pixels; over the middle of the map when it is not on it), the way the server
+     * draws (sleighCrossing). The room is told at once, then once a second while it flies, and once more when it left.
+     * One a room: false while one flies, before the map is read, or once the room stopped.
      */
-    public startSleigh(): boolean {
+    public startSleigh(x = -1, y = -1): boolean {
         if (this.stopped || this.sleigh()) return false;
         const size = this.mapSize();
         if (!size) return false;
         this.flight = {
             id: this.nextId++,
             startedAt: this.now(),
-            ...sleighCrossing(size.width, size.height, this.random),
+            ...sleighCrossing(size.width, size.height, this.random, { x, y }),
         };
         this.tellSleigh();
         if (!this.flightTimer) {
@@ -1518,7 +1519,7 @@ export class CatastropheManager {
         if (kind === CatastropheKind.CATASTROPHE_HURRICANE)
             return hurricane ? this.startHurricane(hurricane, x, y) : false;
         if (kind === CatastropheKind.CATASTROPHE_TSUNAMI) return tsunami ? this.startTsunami(tsunami) : false;
-        if (kind === CatastropheKind.CATASTROPHE_SLEIGH) return this.startSleigh();
+        if (kind === CatastropheKind.CATASTROPHE_SLEIGH) return this.startSleigh(x, y);
         return this.launch(kind, x, y, radiusTiles);
     }
 
