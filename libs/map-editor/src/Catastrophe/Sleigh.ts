@@ -1,8 +1,16 @@
+import type { WAMSettings } from "../types";
+import { rainRateAt } from "../Weather/RainRate";
+import type { RealWeatherSlot } from "../Weather/RealWeather";
+import { snowShareOf } from "../Weather/Precipitation";
+import type { PrecipitationAir } from "../Weather/Precipitation";
+import { isDaylightAt } from "../Weather/SunPosition";
+
 /**
  * A sleigh pulled by reindeer flies over the map, from an edge to the other, high over the roofs: a seasonal show,
  * nothing on the ground moves for it. The server decides it (where it comes in, which way it goes, when) and tells
  * the room; every browser draws the same sleigh at the same place at the same instant, from a few figures, and rings
- * its bells louder as it passes closer to its avatar.
+ * its bells louder as it passes closer to its avatar. It flies by itself on snowy nights (snowyNightAt), and a player
+ * may send it whenever they like from the panel of the catastrophes.
  */
 
 /** How fast the sleigh flies over the map, in map pixels a second (some 11 tiles). */
@@ -19,6 +27,32 @@ export const SLEIGH_MARGIN_PX = 320;
 export const SLEIGH_MOST_SLANT_DEGREES = 30;
 /** The room is told the sleigh once a second while it flies, as it is told a tsunami. */
 export const SLEIGH_TELL_MS = 1000;
+/** The server looks at the weather of the map this often, to send the sleigh on a snowy night. */
+export const SLEIGH_WEATHER_CHECK_MS = 30_000;
+/**
+ * On a snowy night, the sleigh flies as soon as the snow begins to fall at night (or the night falls on the snow),
+ * then again after a time drawn between these two (ms of reality), as long as it snows at night.
+ */
+export const SLEIGH_AGAIN_MIN_MS = 10 * 60_000;
+export const SLEIGH_AGAIN_MAX_MS = 20 * 60_000;
+/** It snows when at least this share of what falls is snow (snowShareOf): a sleet mostly of rain is not snow. */
+export const SLEIGH_SNOW_SHARE = 0.5;
+
+/**
+ * Whether it is a snowy night on a map at an instant (ms): something falls from its sky (its weather, rainRateAt),
+ * mostly as snow in the air of the room (the real one at the place of the map, or the one set by hand), and the sun
+ * is under the horizon at the place of the map. As the players of the room see it, their own weather apart.
+ */
+export function snowyNightAt(
+    settings: Pick<WAMSettings, "weather" | "weatherAuto" | "weatherLocation"> | undefined,
+    epoch: number,
+    slots: readonly RealWeatherSlot[] | undefined,
+    air: PrecipitationAir | undefined,
+): boolean {
+    if (!Number.isFinite(epoch)) return false;
+    if (isDaylightAt(new Date(epoch), settings?.weatherLocation)) return false;
+    return rainRateAt(settings, epoch, slots) > 0 && snowShareOf(air) >= SLEIGH_SNOW_SHARE;
+}
 
 /** A sleigh crossing a map, as the server keeps it and tells it. */
 export interface Sleigh {

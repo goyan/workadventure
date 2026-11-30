@@ -8,7 +8,9 @@ import {
     sleighCrossing,
     sleighDurationMs,
     sleighOf,
+    snowyNightAt,
 } from "../src/Catastrophe/Sleigh";
+import { WeatherType } from "../src/types";
 import type { Sleigh } from "../src/Catastrophe/Sleigh";
 
 /** A luck that gives these numbers in turn, then the last one again. */
@@ -106,5 +108,21 @@ describe("Sleigh", () => {
         expect(sleighOf(4, { ...told, durationMs: 0 })).toBeUndefined();
         expect(sleighOf(4, { ...told, fromX: Number.NaN })).toBeUndefined();
         expect(sleighOf(4, { ...told, durationMs: 3_600_000 })?.durationMs).toBe(SLEIGH_MAX_MS);
+    });
+
+    it("tells a snowy night: something falls, mostly as snow, with the sun under the horizon at the place of the map", () => {
+        const paris = { name: "Paris", latitude: 48.86, longitude: 2.35 };
+        const snowing = { weather: WeatherType.Rain, weatherLocation: paris };
+        // Paris, 30 November 2026: 22:00 UTC is night, 12:00 UTC is day.
+        const night = Date.UTC(2026, 10, 30, 22);
+        const day = Date.UTC(2026, 10, 30, 12);
+        const cold = { temperature: -3, humidity: 90 };
+        const mild = { temperature: 8, humidity: 80 };
+        expect(snowyNightAt(snowing, night, undefined, cold)).toBe(true);
+        expect(snowyNightAt(snowing, day, undefined, cold)).toBe(false);
+        expect(snowyNightAt(snowing, night, undefined, mild)).toBe(false);
+        expect(snowyNightAt(snowing, night, undefined, undefined)).toBe(false);
+        expect(snowyNightAt({ ...snowing, weather: WeatherType.Clear }, night, undefined, cold)).toBe(false);
+        expect(snowyNightAt(snowing, Number.NaN, undefined, cold)).toBe(false);
     });
 });

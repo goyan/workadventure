@@ -26,7 +26,10 @@ import {
     METEOR_FALL_MS,
     meteorShape,
     METEORS_PER_ROOM,
+    SLEIGH_AGAIN_MAX_MS,
+    SLEIGH_AGAIN_MIN_MS,
     SLEIGH_TELL_MS,
+    SLEIGH_WEATHER_CHECK_MS,
     sleighCrossing,
     TERRAIN_CELL,
     TILE_PX,
@@ -221,6 +224,12 @@ export class CatastropheManager {
     private flightTimer: ReturnType<typeof setInterval> | undefined;
     /** The luck of the server: which way a sleigh flies. */
     private random: () => number = Math.random;
+    /** Whether it is a snowy night on the map (snowyNightAt), read every SLEIGH_WEATHER_CHECK_MS. */
+    private snowyNight: () => boolean = () => false;
+    private snowyNightTimer: ReturnType<typeof setInterval> | undefined;
+    /** Whether the sleigh already flew for the snowy night under way, and when it flies again. */
+    private flewThisSnowyNight = false;
+    private nextSnowyFlightAt = 0;
     /** How many times faster the hurricane goes (the speed of the map, hurricaneTimesOf): given by the room. */
     private hurricaneTimes: () => number = () => 1;
     /** The horde of zombies crossing the map, one a room, what tells the room about it, and when its water was told. */
@@ -940,6 +949,41 @@ export class CatastropheManager {
         return true;
     }
 
+    /**
+     * The sleigh flies by itself on a snowy night: as soon as it is one, then every 10 to 20 minutes while it lasts
+     * (SLEIGH_AGAIN_MIN_MS, SLEIGH_AGAIN_MAX_MS). `snowyNight` reads the weather and the sun of the map.
+     */
+    public snowyNightWith(snowyNight: () => boolean): void {
+        this.snowyNight = snowyNight;
+        if (this.snowyNightTimer || this.stopped) return;
+        this.snowyNightTimer = setInterval(() => this.watchSnowyNight(), SLEIGH_WEATHER_CHECK_MS);
+        // The weather must never keep the process alive.
+        this.snowyNightTimer.unref?.();
+    }
+
+    /** Sends the sleigh when a snowy night begins, then again when its time comes, as long as it lasts. */
+    public watchSnowyNight(): void {
+        if (this.stopped) return;
+        let snowy = false;
+        try {
+            snowy = this.snowyNight();
+        } catch (error) {
+            console.error("The weather of the room could not be read for the sleigh", error);
+        }
+        if (!snowy) {
+            // The next snowy night has its sleigh at once.
+            this.flewThisSnowyNight = false;
+            return;
+        }
+        const now = this.now();
+        if (this.flewThisSnowyNight && now < this.nextSnowyFlightAt) return;
+        // One flying already (sent by a player) counts as the passage of this time.
+        if (!this.sleigh() && !this.startSleigh()) return;
+        this.flewThisSnowyNight = true;
+        this.nextSnowyFlightAt =
+            now + SLEIGH_AGAIN_MIN_MS + this.random() * (SLEIGH_AGAIN_MAX_MS - SLEIGH_AGAIN_MIN_MS);
+    }
+
     /** The sleigh flying over the map now; undefined once it left. */
     public sleigh(): Sleigh | undefined {
         const flight = this.flight;
@@ -1604,6 +1648,8 @@ export class CatastropheManager {
         this.endHurricane();
         this.endTsunami();
         this.endSleigh();
+        if (this.snowyNightTimer) clearInterval(this.snowyNightTimer);
+        this.snowyNightTimer = undefined;
         this.endZombies();
     }
 }
