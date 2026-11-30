@@ -907,6 +907,24 @@ enum CatastropheKind {
   // down. The server tells the room what it is once a second, with where the avatars stand (never where a zombie is):
   // every browser steps the same crowd from it. One a room; anyone stops it.
   CATASTROPHE_ZOMBIES = 10;
+  // A sleigh pulled by reindeer flies over the map, from past an edge to past the other, high over the roofs: a
+  // seasonal show, nothing on the ground moves for it. The server decides its flight and tells the room once a
+  // second while it flies; every browser draws it and rings its bells from it and the time of the server. One a room.
+  CATASTROPHE_SLEIGH = 11;
+}
+
+// The flight of a sleigh, as the server decides and tells it (Sleigh.sleighCrossing).
+message SleighMessage {
+  // When it comes in (ms, the time of the server), and how long it takes to cross the map (ms).
+  double startedAt = 1;
+  double durationMs = 2;
+  // Where it comes in and where it goes out, past the edges of the map (map pixels).
+  double fromX = 3;
+  double fromY = 4;
+  double toX = 5;
+  double toY = 6;
+  // The luck of its flight (the twinkles of its trail): the same for every browser.
+  uint32 seed = 7;
 }
 
 // A tsunami, as a player asks for it (the server keeps each value within bounds) and as the server tells it.
@@ -1130,6 +1148,8 @@ message CatastropheMessage {
   // A horde of zombies: what it is, told once a second while it goes on; `impactInMs` is how long it still lasts, 0
   // when it was stopped or ended.
   optional ZombieHordeMessage zombies = 16;
+  // A sleigh: its flight, told once a second while it flies; `impactInMs` is how long it still flies, 0 once it left.
+  optional SleighMessage sleigh = 17;
 }
 
 // A player casts their fishing line: where the float lands, in map pixels. The server decides whether it does

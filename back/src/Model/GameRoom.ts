@@ -24,6 +24,7 @@ import {
     waterWallsOf,
     zombieTerrainOf,
     zombieForbiddenTilesOf,
+    snowyNightAt,
 } from "@workadventure/map-editor";
 import * as Sentry from "@sentry/node";
 import { Metadata } from "@grpc/grpc-js";
@@ -476,6 +477,8 @@ export class GameRoom implements BrothersFinder {
         // eslint-disable-next-line rxjs/no-ignored-subscription,svelte/no-ignored-unsubscribe
         gameRoom.destroyRoomStream.subscribe(() => fireConditions.stop());
         groundParts.fireConditions = fireConditions;
+        // The sleigh flies over the map by itself on snowy nights.
+        catastrophes.snowyNightWith(gameRoom.isSnowyNight.bind(gameRoom));
         // The ice that gives way under a player is the ice the meadow keeps, broken as by a comet.
         catastrophes.breakIceWith(ground.shatter.bind(ground));
         catastrophes.calmWith(ground.calm.bind(ground));
@@ -1396,6 +1399,20 @@ export class GameRoom implements BrothersFinder {
     /** How many times faster the hurricane goes, by the speed of the freeze and the thaw of the map. */
     public hurricaneTimes(): number {
         return hurricaneTimesOf(this.getWam()?.settings?.water?.freezeThawSpeed);
+    }
+
+    /**
+     * Whether it is a snowy night on the map (snowyNightAt): the weather of the map, the air of the room and the sun at
+     * the place of the map, as the players of the room see them.
+     */
+    public isSnowyNight(): boolean {
+        const settings = this.getWam()?.settings;
+        return snowyNightAt(
+            settings,
+            Date.now(),
+            rainTimelineService.slotsFor(settings?.weatherLocation),
+            this.fireConditions?.air(),
+        );
     }
 
     /** Whether the place of the map is in the southern hemisphere (Paris, in the north, without a place). */

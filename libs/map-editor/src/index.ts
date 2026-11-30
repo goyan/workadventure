@@ -57,6 +57,7 @@ export * from "./Catastrophe/Ball";
 export * from "./Catastrophe/Cold";
 export * from "./Catastrophe/Hurricane";
 export * from "./Catastrophe/Tsunami";
+export * from "./Catastrophe/Sleigh";
 export * from "./Weather/AirSimulation";
 export * from "./Weather/MapAir";
 export * from "./Catastrophe/ZombieHorde";

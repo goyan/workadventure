@@ -41,7 +41,7 @@ const menu: BaseTranslation = {
             skateboard: "Skateboard",
             airplane: "Airplane engine",
             weather: "Weather and nature",
-            weatherHint: "Birds, rain, thunder, night",
+            weatherHint: "Birds, rain, thunder, night, sleigh bells",
             doors: "Doors",
             mapSounds: "Sounds placed on the map",
             mapSoundsHint: "Areas and objects that play a sound",
@@ -326,6 +326,7 @@ const menu: BaseTranslation = {
             karaokeSpotlight: "Karaoke spotlight",
             wanderers: "Wandering animals and characters",
             callRing: "Repeated ring of calls",
+            sleigh: "Father Christmas's sleigh",
         },
         graphics: {
             renderQuality: "Display quality",

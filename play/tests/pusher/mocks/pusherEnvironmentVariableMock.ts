@@ -53,6 +53,7 @@ export const ENABLE_CHAT_ONLINE_LIST = true;
 export const ENABLE_CHAT_DISCONNECTED_LIST = true;
 export const ENABLE_TILE_SNAP = false;
 export const MAP_LAYER_CATALOG_URLS = undefined;
+export const SLEIGH_SOUND_URL = undefined;
 export const DEFAULT_WOKA_NAME = "";
 export const DEFAULT_WOKA_TEXTURE = "";
 export const SKIP_CAMERA_PAGE = false;
@@ -174,6 +175,7 @@ export const FRONT_ENVIRONMENT_VARIABLES: FrontConfigurationInterface = {
     ENABLE_CHAT_DISCONNECTED_LIST,
     ENABLE_TILE_SNAP,
     MAP_LAYER_CATALOG_URLS,
+    SLEIGH_SOUND_URL,
     MATRIX_ADMIN_USER,
     MATRIX_DOMAIN,
     ENABLE_SAY,

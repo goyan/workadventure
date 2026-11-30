@@ -92,6 +92,12 @@ export const tsunamiMinutesStore = writable<number>(TSUNAMI_DEFAULT_MINUTES);
  */
 export const tsunamiShownStore = writable<{ tsunami: Tsunami; at: number | undefined } | undefined>(undefined);
 
+/**
+ * How long the sleigh flying over the map still flies (s), as this browser sees it (SleighView): the panel says it,
+ * and offers another one once it left. Undefined while none flies.
+ */
+export const sleighSecondsLeftStore = writable<number | undefined>(undefined);
+
 /** How wide the patch of fire set under the pointer is, in tiles: kept for the session. */
 export const fireRadiusTilesStore = writable<number>(FIRE_DEFAULT_TILES);
 

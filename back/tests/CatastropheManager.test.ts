@@ -15,6 +15,12 @@ import {
     HURRICANE_TELL_MS,
     METEOR_FALL_MS,
     METEORS_PER_ROOM,
+    SLEIGH_MARGIN_PX,
+    SLEIGH_MIN_MS,
+    SLEIGH_TELL_MS,
+    SLEIGH_AGAIN_MAX_MS,
+    SLEIGH_AGAIN_MIN_MS,
+    SLEIGH_WEATHER_CHECK_MS,
     TSUNAMI_BACKWASH_MS,
     TSUNAMI_MAX_METRES,
     TSUNAMI_MAX_MINUTES,
@@ -908,6 +914,113 @@ describe("CatastropheManager, a hurricane sped up by the speed of the map", () =
         const told = sent[sent.length - 1];
         expect(Number.isInteger(told.hurricane?.startedAt)).toBe(false);
         expect(Number.isInteger(told.impactInMs)).toBe(true);
+    });
+});
+
+describe("CatastropheManager, sleighs", () => {
+    const SLEIGH = CatastropheKind.CATASTROPHE_SLEIGH;
+
+    it("sends a sleigh over the map, told to the room once a second until it left", () => {
+        const { manager, sent } = harness();
+        // Eastwards, 15° off level, over the middle of the 640 × 480 map: some 1 300 px, the shortest crossing.
+        manager.randomWith(() => 0.25);
+        expect(manager.request(1, SLEIGH, -1, -1, 0, true)).toBe(true);
+        expect(sent).toHaveLength(1);
+        expect(sent[0]).toMatchObject({ kind: SLEIGH, impactInMs: SLEIGH_MIN_MS, wholeMap: true });
+        expect(sent[0].sleigh).toMatchObject({
+            startedAt: 0,
+            durationMs: SLEIGH_MIN_MS,
+            fromX: -SLEIGH_MARGIN_PX,
+            toX: 640 + SLEIGH_MARGIN_PX,
+        });
+        expect(manager.sleigh()).toMatchObject({ startedAt: 0, durationMs: SLEIGH_MIN_MS });
+        vi.advanceTimersByTime(SLEIGH_TELL_MS);
+        expect(sent).toHaveLength(2);
+        expect(sent[1].impactInMs).toBe(SLEIGH_MIN_MS - SLEIGH_TELL_MS);
+        expect(sent[1].sleigh).toStrictEqual(sent[0].sleigh);
+        vi.advanceTimersByTime(SLEIGH_MIN_MS);
+        expect(manager.sleigh()).toBeUndefined();
+        expect(sent[sent.length - 1].impactInMs).toBe(0);
+        const told = sent.length;
+        vi.advanceTimersByTime(5 * SLEIGH_TELL_MS);
+        expect(sent).toHaveLength(told);
+        // Gone: another one may fly.
+        expect(manager.request(1, SLEIGH, -1, -1, 0, true)).toBe(true);
+    });
+
+    it("flies over the point its player looks at, when it is on the map", () => {
+        const { manager, sent } = harness();
+        // Eastwards, then level.
+        const luck = [0.25, 0.5];
+        manager.randomWith(() => luck.shift() ?? 0.5);
+        expect(manager.request(1, SLEIGH, 100, 420, 0, true)).toBe(true);
+        expect(sent[0].sleigh).toMatchObject({ fromY: 420, toY: 420 });
+    });
+
+    it("one a room: refused while one flies, before the map is read, and once the room stops", () => {
+        const { manager } = harness();
+        expect(manager.request(1, SLEIGH, -1, -1, 0, true)).toBe(true);
+        expect(manager.request(2, SLEIGH, -1, -1, 0, true)).toBe(false);
+        manager.stop();
+        expect(manager.sleigh()).toBeUndefined();
+        expect(manager.request(1, SLEIGH, -1, -1, 0, true)).toBe(false);
+        expect(harness(() => undefined).manager.request(1, SLEIGH, -1, -1, 0, true)).toBe(false);
+    });
+});
+
+describe("CatastropheManager, the sleigh of snowy nights", () => {
+    const flights = (sent: CatastropheMessage[]): number =>
+        new Set(sent.filter((m) => m.kind === CatastropheKind.CATASTROPHE_SLEIGH).map((m) => m.id)).size;
+
+    it("flies as soon as a snowy night begins, then about every half hour while it lasts", () => {
+        const { manager, sent } = harness();
+        manager.randomWith(() => 0.5);
+        let snowy = false;
+        manager.snowyNightWith(() => snowy);
+        vi.advanceTimersByTime(5 * SLEIGH_WEATHER_CHECK_MS);
+        expect(flights(sent)).toBe(0);
+        snowy = true;
+        vi.advanceTimersByTime(SLEIGH_WEATHER_CHECK_MS);
+        expect(flights(sent)).toBe(1);
+        // Drawn at the middle: again after 30 minutes, not before.
+        vi.advanceTimersByTime(29 * 60_000);
+        expect(flights(sent)).toBe(1);
+        vi.advanceTimersByTime(60_000 + SLEIGH_WEATHER_CHECK_MS);
+        expect(flights(sent)).toBe(2);
+        // The day comes, then another snowy night: its sleigh at once.
+        snowy = false;
+        vi.advanceTimersByTime(SLEIGH_WEATHER_CHECK_MS);
+        snowy = true;
+        vi.advanceTimersByTime(SLEIGH_WEATHER_CHECK_MS);
+        expect(flights(sent)).toBe(3);
+        manager.stop();
+        vi.advanceTimersByTime(SLEIGH_AGAIN_MAX_MS * 2);
+        expect(flights(sent)).toBe(3);
+    });
+
+    it("counts a sleigh a player sent as the passage of the snowy night", () => {
+        const { manager, sent } = harness();
+        expect(manager.request(1, CatastropheKind.CATASTROPHE_SLEIGH, -1, -1, 0, true)).toBe(true);
+        manager.snowyNightWith(() => true);
+        // Looked at while it still flies.
+        manager.watchSnowyNight();
+        expect(flights(sent)).toBe(1);
+        vi.advanceTimersByTime(SLEIGH_AGAIN_MIN_MS - 2 * SLEIGH_WEATHER_CHECK_MS);
+        expect(flights(sent)).toBe(1);
+    });
+
+    it("waits for the size of the map, and survives a weather that cannot be read", () => {
+        const { manager, sent } = harness(() => undefined);
+        manager.snowyNightWith(() => true);
+        vi.advanceTimersByTime(SLEIGH_WEATHER_CHECK_MS);
+        expect(flights(sent)).toBe(0);
+        const broken = harness();
+        vi.spyOn(console, "error").mockImplementation(() => undefined);
+        broken.manager.snowyNightWith(() => {
+            throw new Error("no weather");
+        });
+        vi.advanceTimersByTime(SLEIGH_WEATHER_CHECK_MS);
+        expect(flights(broken.sent)).toBe(0);
     });
 });
 

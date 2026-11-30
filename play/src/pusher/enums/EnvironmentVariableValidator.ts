@@ -268,6 +268,12 @@ export const EnvironmentVariables = z.object({
         .describe(
             "Comma-separated URLs of the floor and wall catalogs of the map tool. They are added to the entity collections of every room, so the tool works on old maps too.",
         ),
+    SLEIGH_SOUND_URL: z
+        .string()
+        .optional()
+        .describe(
+            "URL of a recording of the passing sleigh (sleigh bells), played instead of the bells the game makes when the sleigh of Father Christmas flies over the map. Served apart from the code (its licence may not allow it in a public repository); the made bells are heard while it is missing or cannot be read.",
+        ),
     ENABLE_TILE_SNAP: BoolAsString.optional()
         .transform((val) => toBool(val, false))
         .describe(

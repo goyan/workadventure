@@ -18,6 +18,7 @@ export const EFFECTS = [
     "karaokeSpotlight",
     "wanderers",
     "callRing",
+    "sleigh",
 ] as const;
 export type EffectName = (typeof EFFECTS)[number];
 

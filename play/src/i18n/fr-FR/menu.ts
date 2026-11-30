@@ -42,7 +42,7 @@ const menu: DeepPartial<Translation["menu"]> = {
             skateboard: "Skateboard",
             airplane: "Moteur de l’avion",
             weather: "Météo et nature",
-            weatherHint: "Oiseaux, pluie, orage, nuit",
+            weatherHint: "Oiseaux, pluie, orage, nuit, grelots du traîneau",
             doors: "Portes",
             mapSounds: "Sons posés sur la carte",
             mapSoundsHint: "Zones et objets qui jouent un son",
@@ -342,6 +342,7 @@ const menu: DeepPartial<Translation["menu"]> = {
             karaokeSpotlight: "Projecteur du karaoké",
             wanderers: "Animaux et personnages qui se promènent",
             callRing: "Sonnerie répétée des appels",
+            sleigh: "Traîneau du père Noël",
         },
         graphics: {
             renderQuality: "Qualité d’affichage",
