@@ -153,9 +153,10 @@ export class SleighBells {
             }
             const sound = this.sound ?? this.create();
             if (!sound) return;
+            // Played first: playing applies the volume of its settings, which this one then replaces.
+            if (!sound.isPlaying) sound.play();
             sound.setVolume(Math.min(1, volume));
             sound.setPan(pan);
-            if (!sound.isPlaying) sound.play();
         } catch (error) {
             console.warn("The bells of the sleigh cannot be played", error);
             this.unavailable = true;

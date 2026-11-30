@@ -101,7 +101,7 @@ afterEach(() => {
 
 describe("SleighView", () => {
     it("draws the team high over its shadow, facing the way it flies, and rings its bells overhead", () => {
-        const { view, images, played, secondsLeft } = createView();
+        const { view, images, played, secondsLeft, sound } = createView();
         // Half way: right over the avatar.
         view.report(told(10_000));
         view.update(0);
@@ -113,8 +113,10 @@ describe("SleighView", () => {
         // Flying west: the drawing, made facing east, is turned round.
         expect(team.flipX).toBe(true);
         expect(team.visible && shadow.visible).toBe(true);
+        // Played once, then as loud as the weather volume lets it overhead, in the middle.
         expect(played).toHaveLength(1);
-        expect(played[0].volume).toBeCloseTo(0.5);
+        expect(sound().volume).toBeCloseTo(0.5);
+        expect(sound().pan).toBe(0);
         expect(secondsLeft).toEqual([10]);
     });
 

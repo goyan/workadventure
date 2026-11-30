@@ -17,10 +17,10 @@ import { SleighReceiver } from "./SleighReceiver";
 const TEAM_TEXTURE = "sleigh-team";
 const SPARKLE_TEXTURE = "sleigh-sparkle";
 /** The team is shown this many times its drawing: a pixel of the drawing is a square of this many map pixels. */
-const SCALE = 2;
+const SCALE = 3;
 /** How high over its shadow the team flies (map pixels): over the roofs, and it bobs a little. */
-const LIFT_PX = 128;
-const BOB_PX = 4;
+const LIFT_PX = 160;
+const BOB_PX = 6;
 const BOB_MS = 1600;
 /** One image of the gallop lasts this long (ms): the same image for everyone, on the clock of the server. */
 const GALLOP_MS = 110;
