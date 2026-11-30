@@ -950,8 +950,8 @@ export class CatastropheManager {
     }
 
     /**
-     * The sleigh flies by itself on a snowy night: as soon as it is one, then every 10 to 20 minutes while it lasts
-     * (SLEIGH_AGAIN_MIN_MS, SLEIGH_AGAIN_MAX_MS). `snowyNight` reads the weather and the sun of the map.
+     * The sleigh flies by itself on a snowy night: as soon as it is one, then about every half hour while it lasts
+     * (22 to 38 minutes: SLEIGH_AGAIN_MIN_MS, SLEIGH_AGAIN_MAX_MS). `snowyNight` reads the weather and the sun of the map.
      */
     public snowyNightWith(snowyNight: () => boolean): void {
         this.snowyNight = snowyNight;

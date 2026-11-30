@@ -972,7 +972,7 @@ describe("CatastropheManager, the sleigh of snowy nights", () => {
     const flights = (sent: CatastropheMessage[]): number =>
         new Set(sent.filter((m) => m.kind === CatastropheKind.CATASTROPHE_SLEIGH).map((m) => m.id)).size;
 
-    it("flies as soon as a snowy night begins, then every 10 to 20 minutes while it lasts", () => {
+    it("flies as soon as a snowy night begins, then about every half hour while it lasts", () => {
         const { manager, sent } = harness();
         manager.randomWith(() => 0.5);
         let snowy = false;
@@ -982,8 +982,8 @@ describe("CatastropheManager, the sleigh of snowy nights", () => {
         snowy = true;
         vi.advanceTimersByTime(SLEIGH_WEATHER_CHECK_MS);
         expect(flights(sent)).toBe(1);
-        // Drawn at the middle: again after 15 minutes, not before.
-        vi.advanceTimersByTime(14 * 60_000);
+        // Drawn at the middle: again after 30 minutes, not before.
+        vi.advanceTimersByTime(29 * 60_000);
         expect(flights(sent)).toBe(1);
         vi.advanceTimersByTime(60_000 + SLEIGH_WEATHER_CHECK_MS);
         expect(flights(sent)).toBe(2);

@@ -31,10 +31,11 @@ export const SLEIGH_TELL_MS = 1000;
 export const SLEIGH_WEATHER_CHECK_MS = 30_000;
 /**
  * On a snowy night, the sleigh flies as soon as the snow begins to fall at night (or the night falls on the snow),
- * then again after a time drawn between these two (ms of reality), as long as it snows at night.
+ * then about every half hour as long as it snows at night: after a time drawn between these two (ms of reality),
+ * 30 minutes give or take 8 (a choice of the user: "regular, about every half hour, with a little chance").
  */
-export const SLEIGH_AGAIN_MIN_MS = 10 * 60_000;
-export const SLEIGH_AGAIN_MAX_MS = 20 * 60_000;
+export const SLEIGH_AGAIN_MIN_MS = 22 * 60_000;
+export const SLEIGH_AGAIN_MAX_MS = 38 * 60_000;
 /** It snows when at least this share of what falls is snow (snowShareOf): a sleet mostly of rain is not snow. */
 export const SLEIGH_SNOW_SHARE = 0.5;
 
