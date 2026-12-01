@@ -1041,7 +1041,7 @@ export function describeReliefTiles(part: number, parts: number): void {
                 // A fresh copy of the modules: no texture worked out yet (the watched copy of GroundPixel would be kept).
                 vi.doUnmock("../../../../../../src/front/Phaser/Game/Terrain/Pixel/GroundPixel");
                 vi.resetModules();
-                const fresh = await import("../../../../../src/front/Phaser/Game/Terrain/ReliefTiles");
+                const fresh = await import("../../../../../../src/front/Phaser/Game/Terrain/ReliefTiles");
                 const pixel = await import("../../../../../../src/front/Phaser/Game/Terrain/Pixel/GroundPixel");
                 const { scene } = fixture(floorWithSand(24));
                 const terrain = floorWithSand(24);
@@ -1068,7 +1068,7 @@ export function describeReliefTiles(part: number, parts: number): void {
         it.runIf(REAL_TIME)("draws its first block without freezing (real time)", async () => {
             vi.doUnmock("../../../../../../src/front/Phaser/Game/Terrain/Pixel/GroundPixel");
             vi.resetModules();
-            const fresh = await import("../../../../../src/front/Phaser/Game/Terrain/ReliefTiles");
+            const fresh = await import("../../../../../../src/front/Phaser/Game/Terrain/ReliefTiles");
             const { scene, setTerrain } = fixture(floorWithSand(24));
             const terrain = floorWithSand(24);
             setTerrain(terrain);
