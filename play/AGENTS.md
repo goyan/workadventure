@@ -49,6 +49,9 @@ Do not edit generated `src/i18n/i18n-*.ts` files directly.
 - New and migrated Svelte components use Svelte 5 runes (`$props`, `$state`, `$derived`, `$effect`).
 - Match the translation import style and UI patterns of neighboring components.
 - Event listeners and subscriptions must have explicit cleanup. ESLint checks listener removal and ignored subscriptions.
+- Tests run in the `node` environment by default (jsdom for every file cost ~40 % of the suite). A test that needs
+  `window`, `document`, `localStorage`, Phaser or a Svelte component starts with `// @vitest-environment jsdom` (first
+  line); without it the test fails at once with `window is not defined`.
 - For Phaser or media behavior, test actual runtime state rather than relying only on rendered DOM state.
 
 ## Related guides
