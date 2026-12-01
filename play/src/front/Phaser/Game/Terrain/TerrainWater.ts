@@ -83,6 +83,110 @@ function hasRelief(terrain: TerrainData | undefined): boolean {
     return Object.values(terrain?.chunks ?? {}).some((chunk) => chunk.some((height) => height !== 0));
 }
 
+/** Where the grid of the water lies, in cells of the relief. */
+interface WaterGrid {
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+}
+
+/**
+ * The water over the cells of an area at a share of its glide, from the depths before and after it (see
+ * TerrainWater.levelsOver).
+ */
+function levelsBetween(
+    from: Float32Array,
+    to: Float32Array,
+    grid: WaterGrid,
+    share: number,
+    cellX: number,
+    cellY: number,
+    columns: number,
+    rows: number,
+    levels: Uint8Array,
+    floored: boolean,
+): boolean {
+    levels.fill(0);
+    const firstRow = Math.max(0, grid.y - cellY);
+    const lastRow = Math.min(rows, grid.y + grid.height - cellY);
+    const firstColumn = Math.max(0, grid.x - cellX);
+    const lastColumn = Math.min(columns, grid.x + grid.width - cellX);
+    let any = false;
+    for (let row = firstRow; row < lastRow; row++) {
+        const gridLine = (row + cellY - grid.y) * grid.width + (cellX - grid.x);
+        const line = row * columns;
+        for (let column = firstColumn; column < lastColumn; column++) {
+            const start = from[gridLine + column];
+            const depth = start + (to[gridLine + column] - start) * share;
+            if (depth < DRAWN_PX) continue;
+            levels[line + column] = depth < 1 ? 1 : depth > 255 ? 255 : floored ? Math.floor(depth) : Math.round(depth);
+            any = true;
+        }
+    }
+    return any;
+}
+
+/** The depth of the water over the cells of an area at a share of its glide (see TerrainWater.depthsOver). */
+function depthsBetween(
+    from: Float32Array,
+    to: Float32Array,
+    grid: WaterGrid,
+    share: number,
+    cellX: number,
+    cellY: number,
+    columns: number,
+    rows: number,
+    depths: Float32Array,
+): void {
+    depths.fill(0);
+    const firstRow = Math.max(0, grid.y - cellY);
+    const lastRow = Math.min(rows, grid.y + grid.height - cellY);
+    const firstColumn = Math.max(0, grid.x - cellX);
+    const lastColumn = Math.min(columns, grid.x + grid.width - cellX);
+    for (let row = firstRow; row < lastRow; row++) {
+        const gridLine = (row + cellY - grid.y) * grid.width + (cellX - grid.x);
+        const line = row * columns;
+        for (let column = firstColumn; column < lastColumn; column++) {
+            const start = from[gridLine + column];
+            depths[line + column] = start + (to[gridLine + column] - start) * share;
+        }
+    }
+}
+
+/** How fast the water runs over a cell, from the speeds of a state (see TerrainWater.speedAt). */
+function speedIn(
+    speeds: Int8Array | undefined,
+    slowSpeeds: Int8Array | undefined,
+    grid: WaterGrid,
+    cellX: number,
+    cellY: number,
+): { x: number; y: number } | undefined {
+    if (!speeds) return undefined;
+    const column = cellX - grid.x;
+    const row = cellY - grid.y;
+    if (column < 0 || row < 0 || column >= grid.width || row >= grid.height) return { x: 0, y: 0 };
+    const columns = Math.ceil(grid.width / SPEED_BLOCK_CELLS);
+    const at = (Math.floor(row / SPEED_BLOCK_CELLS) * columns + Math.floor(column / SPEED_BLOCK_CELLS)) * 2;
+    // Slower than a quarter of a cell a second: the slow speeds say how slow, when the server tells them.
+    if (slowSpeeds && speeds[at] === 0 && speeds[at + 1] === 0) {
+        return { x: slowSpeeds[at] / SLOW_SPEED_UNITS, y: slowSpeeds[at + 1] / SLOW_SPEED_UNITS };
+    }
+    return { x: speeds[at] / SPEED_UNITS, y: speeds[at + 1] / SPEED_UNITS };
+}
+
+/**
+ * The water as it is shown at one time of the game, kept as it is while the states of the server keep coming: what a
+ * drawing made over several images reads, so that each part of it shows the same water. A state received replaces the
+ * arrays of the water (it never changes them in place), the ones kept here stay as they were.
+ */
+export interface WaterFrame {
+    levelsOver(cellX: number, cellY: number, columns: number, rows: number, levels: Uint8Array): boolean;
+    depthsOver(cellX: number, cellY: number, columns: number, rows: number, depths: Float32Array): void;
+    /** How fast the water runs at a point of the map (map pixels); undefined when the server tells no speed. */
+    speedAt(x: number, y: number): { x: number; y: number } | undefined;
+}
+
 /**
  * The water of the relief as this browser shows it: the depth of the water over each cell of the grid the server
  * simulates. The server alone computes it and tells what changed once a second; between two states the water
@@ -317,19 +421,7 @@ export class TerrainWater {
     }
 
     private speedOfCell(cellX: number, cellY: number): { x: number; y: number } | undefined {
-        const speeds = this.speeds;
-        if (!speeds) return undefined;
-        const column = cellX - this.grid.x;
-        const row = cellY - this.grid.y;
-        if (column < 0 || row < 0 || column >= this.grid.width || row >= this.grid.height) return { x: 0, y: 0 };
-        const columns = Math.ceil(this.grid.width / SPEED_BLOCK_CELLS);
-        const at = (Math.floor(row / SPEED_BLOCK_CELLS) * columns + Math.floor(column / SPEED_BLOCK_CELLS)) * 2;
-        const slow = this.slowSpeeds;
-        // Slower than a quarter of a cell a second: the slow speeds say how slow, when the server tells them.
-        if (slow && speeds[at] === 0 && speeds[at + 1] === 0) {
-            return { x: slow[at] / SLOW_SPEED_UNITS, y: slow[at + 1] / SLOW_SPEED_UNITS };
-        }
-        return { x: speeds[at] / SPEED_UNITS, y: speeds[at + 1] / SPEED_UNITS };
+        return speedIn(this.speeds, this.slowSpeeds, this.grid, cellX, cellY);
     }
 
     /**
@@ -387,27 +479,18 @@ export class TerrainWater {
          */
         floored = false,
     ): boolean {
-        levels.fill(0);
-        const share = this.share(now);
-        const { from, to, grid } = this;
-        const firstRow = Math.max(0, grid.y - cellY);
-        const lastRow = Math.min(rows, grid.y + grid.height - cellY);
-        const firstColumn = Math.max(0, grid.x - cellX);
-        const lastColumn = Math.min(columns, grid.x + grid.width - cellX);
-        let any = false;
-        for (let row = firstRow; row < lastRow; row++) {
-            const gridLine = (row + cellY - grid.y) * grid.width + (cellX - grid.x);
-            const line = row * columns;
-            for (let column = firstColumn; column < lastColumn; column++) {
-                const start = from[gridLine + column];
-                const depth = start + (to[gridLine + column] - start) * share;
-                if (depth < DRAWN_PX) continue;
-                levels[line + column] =
-                    depth < 1 ? 1 : depth > 255 ? 255 : floored ? Math.floor(depth) : Math.round(depth);
-                any = true;
-            }
-        }
-        return any;
+        return levelsBetween(
+            this.from,
+            this.to,
+            this.grid,
+            this.share(now),
+            cellX,
+            cellY,
+            columns,
+            rows,
+            levels,
+            floored,
+        );
     }
 
     /** Changes when what is shown changed: the relief, a state, and five times a second while the water glides. */
@@ -431,21 +514,24 @@ export class TerrainWater {
         now: number,
         depths: Float32Array,
     ): void {
-        depths.fill(0);
+        depthsBetween(this.from, this.to, this.grid, this.share(now), cellX, cellY, columns, rows, depths);
+    }
+
+    /**
+     * The water as it is shown at this time of the game, kept as it is (see WaterFrame): the same arrays, the same
+     * share of the glide, whatever states come after.
+     */
+    public frame(now: number): WaterFrame {
+        const { from, to, grid, speeds, slowSpeeds } = this;
         const share = this.share(now);
-        const { from, to, grid } = this;
-        const firstRow = Math.max(0, grid.y - cellY);
-        const lastRow = Math.min(rows, grid.y + grid.height - cellY);
-        const firstColumn = Math.max(0, grid.x - cellX);
-        const lastColumn = Math.min(columns, grid.x + grid.width - cellX);
-        for (let row = firstRow; row < lastRow; row++) {
-            const gridLine = (row + cellY - grid.y) * grid.width + (cellX - grid.x);
-            const line = row * columns;
-            for (let column = firstColumn; column < lastColumn; column++) {
-                const start = from[gridLine + column];
-                depths[line + column] = start + (to[gridLine + column] - start) * share;
-            }
-        }
+        return {
+            levelsOver: (cellX, cellY, columns, rows, levels) =>
+                levelsBetween(from, to, grid, share, cellX, cellY, columns, rows, levels, false),
+            depthsOver: (cellX, cellY, columns, rows, depths) =>
+                depthsBetween(from, to, grid, share, cellX, cellY, columns, rows, depths),
+            speedAt: (x, y) =>
+                speedIn(speeds, slowSpeeds, grid, Math.floor(x / TERRAIN_CELL), Math.floor(y / TERRAIN_CELL)),
+        };
     }
 
     /**
