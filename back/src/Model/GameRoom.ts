@@ -2464,3 +2464,4 @@ export class GameRoom implements BrothersFinder {
 function karaokeLeaderboardEvent(board: KaraokeSongLeaderboard): { name: string; data: unknown; senderId: undefined } {
     return { name: KARAOKE_LEADERBOARD_EVENT, data: board, senderId: undefined };
 }
+// essai CI
