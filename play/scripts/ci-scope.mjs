@@ -1,3 +1,4 @@
+throw new Error("essai");
 import { appendFileSync } from "node:fs";
 import { argv, env, stdin } from "node:process";
 import { pathToFileURL } from "node:url";
