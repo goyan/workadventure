@@ -1,4 +1,4 @@
-import type * as Phaser from "phaser";
+import * as Phaser from "phaser";
 import { floorDepth } from "../MapEditor/MapLayer/FloorDepth";
 import { railingDepthY, railingShapes } from "../MapEditor/MapLayer/FloorRailings";
 import type { RailingEdge, RailingShape } from "../MapEditor/MapLayer/FloorRailings";
@@ -12,54 +12,93 @@ const ATLAS_MAX_HEIGHT = 4096;
 /** Empty pixels around each drawing in the texture, so that no drawing shows a sliver of its neighbour. */
 const ATLAS_GAP = 2;
 
-/** The railings of one floor sorted at one line of the screen, and the rectangle of the map they cover. */
-export interface RailingGroup {
-    floor: string;
-    level: number;
-    depthY: number;
-    shapes: RailingShape[];
+/** The rectangle of the map some shapes cover, in whole pixels. */
+interface Area {
     x: number;
     y: number;
     width: number;
     height: number;
 }
 
-/** Where a group of railings is drawn in the shared texture. */
-export interface RailingPlace {
-    x: number;
-    y: number;
+/** Shapes of a railing drawing that do not overlap one another, with the rectangle they cover. */
+export interface RailingLayer extends Area {
+    shapes: RailingShape[];
 }
 
 /**
- * Places the drawings of the groups in rows of a texture of width `width`, each with a gap around it. Returns their
- * places and the height the texture needs, or undefined when one is wider than the texture or the texture would be
- * higher than `maxHeight`.
+ * The railings of one floor sorted at one line of the screen, as layers drawn one over the other (see railingLayers).
+ */
+export interface RailingGroup {
+    floor: string;
+    level: number;
+    depthY: number;
+    shapes: RailingShape[];
+    layers: RailingLayer[];
+}
+
+function overlap(a: RailingShape, b: RailingShape): boolean {
+    return a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+}
+
+function areaOf(shapes: readonly RailingShape[]): Area {
+    const x = Math.floor(Math.min(...shapes.map((shape) => shape.x)));
+    const y = Math.floor(Math.min(...shapes.map((shape) => shape.y)));
+    const right = Math.ceil(Math.max(...shapes.map((shape) => shape.x + shape.width)));
+    const bottom = Math.ceil(Math.max(...shapes.map((shape) => shape.y + shape.height)));
+    return { x, y, width: right - x, height: bottom - y };
+}
+
+/**
+ * The shapes of a drawing in layers, each shape over every shape drawn before it that it overlaps. Within a layer no
+ * two shapes overlap, so a layer drawn once into a texture and shown with the alpha of its floor gives each pixel what
+ * filling its shapes one by one with that alpha gave, whatever the alpha (a handrail over its pane, a pane over the
+ * end of a side railing). A whole drawing flattened at once would not: faded, a handrail lets more of the floor
+ * through over its pane than it did.
+ */
+export function railingLayers(shapes: readonly RailingShape[]): RailingShape[][] {
+    const layers: RailingShape[][] = [];
+    const layerOf: number[] = [];
+    shapes.forEach((shape, index) => {
+        let layer = 0;
+        for (let before = 0; before < index; before++) {
+            if (overlap(shapes[before], shape)) layer = Math.max(layer, layerOf[before] + 1);
+        }
+        layerOf.push(layer);
+        (layers[layer] ??= []).push(shape);
+    });
+    return layers;
+}
+
+/**
+ * Places the drawings in rows of a texture of width `width`, each with a gap around it. Returns their places and the
+ * height the texture needs, or undefined when one is wider than the texture or the texture would be higher than
+ * `maxHeight`.
  */
 export function packRailings(
-    groups: readonly Pick<RailingGroup, "width" | "height">[],
+    drawings: readonly Pick<Area, "width" | "height">[],
     width = ATLAS_WIDTH,
     maxHeight = ATLAS_MAX_HEIGHT,
-): { places: RailingPlace[]; height: number } | undefined {
-    const places: RailingPlace[] = [];
+): { places: { x: number; y: number }[]; height: number } | undefined {
+    const places: { x: number; y: number }[] = [];
     let x = ATLAS_GAP;
     let y = ATLAS_GAP;
     let rowHeight = 0;
-    for (const group of groups) {
-        if (group.width + 2 * ATLAS_GAP > width) return undefined;
-        if (x + group.width + ATLAS_GAP > width) {
+    for (const drawing of drawings) {
+        if (drawing.width + 2 * ATLAS_GAP > width) return undefined;
+        if (x + drawing.width + ATLAS_GAP > width) {
             x = ATLAS_GAP;
             y += rowHeight + ATLAS_GAP;
             rowHeight = 0;
         }
         places.push({ x, y });
-        x += group.width + ATLAS_GAP;
-        rowHeight = Math.max(rowHeight, group.height);
+        x += drawing.width + ATLAS_GAP;
+        rowHeight = Math.max(rowHeight, drawing.height);
     }
     const height = y + rowHeight + ATLAS_GAP;
     return height > maxHeight ? undefined : { places, height };
 }
 
-/** The railings to draw, by floor and by line of the screen, with the rectangle of the map each group covers. */
+/** The railings to draw, by floor and by line of the screen, each group in layers. */
 export function railingGroups(edges: readonly RailingEdge[], floorOf: (edge: RailingEdge) => string): RailingGroup[] {
     const groups = new Map<string, RailingGroup>();
     for (const edge of edges) {
@@ -68,20 +107,13 @@ export function railingGroups(edges: readonly RailingEdge[], floorOf: (edge: Rai
         const key = `${floor}|${depthY}`;
         let group = groups.get(key);
         if (!group) {
-            group = { floor, level: edge.level, depthY, shapes: [], x: 0, y: 0, width: 0, height: 0 };
+            group = { floor, level: edge.level, depthY, shapes: [], layers: [] };
             groups.set(key, group);
         }
         group.shapes.push(...railingShapes(edge));
     }
     for (const group of groups.values()) {
-        const left = Math.floor(Math.min(...group.shapes.map((shape) => shape.x)));
-        const top = Math.floor(Math.min(...group.shapes.map((shape) => shape.y)));
-        const right = Math.ceil(Math.max(...group.shapes.map((shape) => shape.x + shape.width)));
-        const bottom = Math.ceil(Math.max(...group.shapes.map((shape) => shape.y + shape.height)));
-        group.x = left;
-        group.y = top;
-        group.width = right - left;
-        group.height = bottom - top;
+        group.layers = railingLayers(group.shapes).map((shapes) => ({ shapes, ...areaOf(shapes) }));
     }
     return [...groups.values()];
 }
@@ -94,6 +126,15 @@ function fillShapes(graphics: Phaser.GameObjects.Graphics, shapes: readonly Rail
     }
 }
 
+/** What the view needs of its scene: images and shapes to add, and the textures of the game. */
+type RailingScene = Pick<Phaser.Scene, "add" | "make" | "textures">;
+
+/** Where the renderer tells that its WebGL context is back (absent from the scenes of some tests). */
+interface ContextEvents {
+    on(event: string, listener: () => void): unknown;
+    off(event: string, listener: () => void): unknown;
+}
+
 let atlasCount = 0;
 
 /**
@@ -103,13 +144,28 @@ let atlasCount = 0;
  *
  * The drawings are made once, by the graphics card, into one texture, and shown as images of it: drawn as shapes, the
  * thousands of rectangles of the railings of a large map were worked out again at every image, and each drawing made
- * the graphics card start a new batch of the images of the map. They are drawn again only when the railings change.
+ * the graphics card start a new batch of the images of the map. They are drawn again when the railings change, and
+ * when the WebGL context comes back (a texture drawn into is empty then).
  */
 export class FloorRailingsView {
     private drawings: { floor: string; drawing: Phaser.GameObjects.Image | Phaser.GameObjects.Graphics }[] = [];
-    private atlasKey: string | undefined;
+    private atlas:
+        | {
+              key: string;
+              texture: Phaser.Textures.DynamicTexture;
+              layers: RailingLayer[];
+              places: { x: number; y: number }[];
+          }
+        | undefined;
+    private readonly context: ContextEvents | undefined;
 
-    constructor(private readonly scene: Pick<Phaser.Scene, "add" | "make" | "textures">) {}
+    constructor(
+        private readonly scene: RailingScene,
+        context?: ContextEvents,
+    ) {
+        this.context = context;
+        this.context?.on(Phaser.Renderer.Events.RESTORE_WEBGL, this.contextRestored);
+    }
 
     /**
      * Draws the railings again, in place of the ones drawn before. `floorOf` names the floor each one belongs to
@@ -119,10 +175,11 @@ export class FloorRailingsView {
         this.clear();
         const groups = railingGroups(edges, floorOf);
         if (groups.length === 0) return;
-        const packed = packRailings(groups);
+        const layers = groups.flatMap((group) => group.layers);
+        const packed = packRailings(layers);
         const key = `floor-railings-${++atlasCount}`;
-        const atlas = packed ? this.scene.textures.addDynamicTexture(key, ATLAS_WIDTH, packed.height, false) : null;
-        if (!packed || !atlas) {
+        const texture = packed ? this.scene.textures.addDynamicTexture(key, ATLAS_WIDTH, packed.height, false) : null;
+        if (!packed || !texture) {
             // Too many railings for one texture: drawn as shapes, as before.
             for (const group of groups) {
                 const graphics = this.scene.add.graphics().setDepth(floorDepth(group.level, group.depthY));
@@ -131,24 +188,39 @@ export class FloorRailingsView {
             }
             return;
         }
-        this.atlasKey = key;
-        const graphics = this.scene.make.graphics({}, false);
-        groups.forEach((group, index) => {
-            const place = packed.places[index];
-            fillShapes(graphics, group.shapes, place.x - group.x, place.y - group.y);
-        });
-        atlas.draw(graphics, 0, 0).render();
-        graphics.destroy();
-        groups.forEach((group, index) => {
-            const place = packed.places[index];
-            atlas.add(String(index), 0, place.x, place.y, group.width, group.height);
-            const image = this.scene.add
-                .image(group.x, group.y, key, String(index))
-                .setOrigin(0, 0)
-                .setDepth(floorDepth(group.level, group.depthY));
-            this.drawings.push({ floor: group.floor, drawing: image });
-        });
+        this.atlas = { key, texture, layers, places: packed.places };
+        this.paintAtlas();
+        let index = 0;
+        for (const group of groups) {
+            // The layers of a group at the same depth, in their order: the sort of the display list keeps it.
+            for (const layer of group.layers) {
+                const place = packed.places[index];
+                texture.add(String(index), 0, place.x, place.y, layer.width, layer.height);
+                const image = this.scene.add
+                    .image(layer.x, layer.y, key, String(index))
+                    .setOrigin(0, 0)
+                    .setDepth(floorDepth(group.level, group.depthY));
+                this.drawings.push({ floor: group.floor, drawing: image });
+                index++;
+            }
+        }
     }
+
+    /** Fills the shared texture with every layer, each at its place. */
+    private paintAtlas(): void {
+        if (!this.atlas) return;
+        const { texture, layers, places } = this.atlas;
+        const graphics = this.scene.make.graphics({}, false);
+        layers.forEach((layer, index) => {
+            fillShapes(graphics, layer.shapes, places[index].x - layer.x, places[index].y - layer.y);
+        });
+        texture.clear().draw(graphics, 0, 0).render();
+        graphics.destroy();
+    }
+
+    private readonly contextRestored = (): void => {
+        this.paintAtlas();
+    };
 
     /** The railings of a floor show through with it. */
     public setAlpha(floor: string, alpha: number): void {
@@ -160,13 +232,12 @@ export class FloorRailingsView {
     public clear(): void {
         for (const { drawing } of this.drawings) drawing.destroy();
         this.drawings = [];
-        if (this.atlasKey !== undefined && this.scene.textures.exists(this.atlasKey)) {
-            this.scene.textures.remove(this.atlasKey);
-        }
-        this.atlasKey = undefined;
+        if (this.atlas && this.scene.textures.exists(this.atlas.key)) this.scene.textures.remove(this.atlas.key);
+        this.atlas = undefined;
     }
 
     public destroy(): void {
         this.clear();
+        this.context?.off(Phaser.Renderer.Events.RESTORE_WEBGL, this.contextRestored);
     }
 }
