@@ -96,6 +96,16 @@ export function shoresOf(
     isFree: (tile: Point) => boolean,
     isWalled: (from: Point, to: Point) => boolean,
 ): Shore[] {
+    return sortedShores(shoresByTile(wet, tileSize, isFree, isWalled));
+}
+
+/** The shores of shoresOf, by tile (its index, row by row), to be updated where the water changes (updateShores). */
+export function shoresByTile(
+    wet: WetTiles,
+    tileSize: number,
+    isFree: (tile: Point) => boolean,
+    isWalled: (from: Point, to: Point) => boolean,
+): Map<number, Shore> {
     const shores = new Map<number, Shore>();
     for (let y = 0; y < wet.rows; y++) {
         for (let x = 0; x < wet.columns; x++) {
@@ -113,5 +123,56 @@ export function shoresOf(
             }
         }
     }
+    return shores;
+}
+
+/** The shores by tile, row by row (as shoresOf gives them). */
+export function sortedShores(shores: ReadonlyMap<number, Shore>): Shore[] {
     return [...shores.entries()].sort(([a], [b]) => a - b).map(([, shore]) => shore);
+}
+
+/**
+ * Updates `shores` (shoresByTile) for the tiles that became wet or dry (`changed`), the walls and the free tiles being
+ * the same: only these tiles and the four beside each can have become a shore or stopped being one. The same shores
+ * as shoresByTile made again over the whole map: a tile is a shore of the first of its wet neighbours, without a wall
+ * between them, that shoresByTile meets row by row (the one above, then left, right, below).
+ */
+export function updateShores(
+    shores: Map<number, Shore>,
+    wet: WetTiles,
+    changed: readonly Point[],
+    tileSize: number,
+    isFree: (tile: Point) => boolean,
+    isWalled: (from: Point, to: Point) => boolean,
+): void {
+    const seen = new Set<number>();
+    for (const tile of changed) {
+        for (const near of [tile, ...SIDES.map((side) => ({ x: tile.x - side.dx, y: tile.y - side.dy }))]) {
+            if (near.x < 0 || near.y < 0 || near.x >= wet.columns || near.y >= wet.rows) continue;
+            const key = near.y * wet.columns + near.x;
+            if (seen.has(key)) continue;
+            seen.add(key);
+            const shore = shoreAt(wet, near, tileSize, isFree, isWalled);
+            if (shore) shores.set(key, shore);
+            else shores.delete(key);
+        }
+    }
+}
+
+/** The shore a tile is (see updateShores), or undefined: wet, not free, or no wet neighbour without a wall between. */
+function shoreAt(
+    wet: WetTiles,
+    tile: Point,
+    tileSize: number,
+    isFree: (tile: Point) => boolean,
+    isWalled: (from: Point, to: Point) => boolean,
+): Shore | undefined {
+    if (wet.isWet(tile.x, tile.y) || !isFree(tile)) return undefined;
+    // The wet tiles beside it in the order shoresByTile meets them, row by row: above, left, right, below.
+    for (const side of [...SIDES].reverse()) {
+        const water = { x: tile.x - side.dx, y: tile.y - side.dy };
+        if (!wet.isWet(water.x, water.y) || isWalled(tile, water)) continue;
+        return { x: tile.x * tileSize + tileSize / 2, y: tile.y * tileSize + tileSize / 2, toward: side.toward };
+    }
+    return undefined;
 }
