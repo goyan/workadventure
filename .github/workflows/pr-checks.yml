@@ -14,9 +14,9 @@ name: pr-checks
 
 on:
   pull_request:
-    branches: [infogene]
+    branches: [infogene, essai/ci-base]
   push:
-    branches: [infogene]
+    branches: [infogene, essai/ci-base]
 
 concurrency:
   group: pr-checks-${{ github.ref }}
