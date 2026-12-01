@@ -1,11 +1,12 @@
+import * as Phaser from "phaser";
 import { describe, expect, it, vi } from "vitest";
-import type { Entity } from "../../../../../src/front/Phaser/ECS/Entity";
 import type { GameScene } from "../../../../../src/front/Phaser/Game/GameScene";
 import { SwitchIndicator } from "../../../../../src/front/Phaser/Game/Switches/SwitchIndicator";
 
 /** A scene that records the textures drawn, the circles drawn into them, and the image of each dot. */
 function createScene() {
-    const textures = new Set<string>();
+    const textures = new Map<string, Phaser.Textures.DynamicTexture>();
+    const listeners = new Map<string, () => void>();
     const drawn: { key: string; fill: number; radius: number; x: number; y: number }[] = [];
     const circles: { destroy: ReturnType<typeof vi.fn> }[] = [];
     const image = {
@@ -27,6 +28,11 @@ function createScene() {
             image.visible = visible;
             return image;
         },
+        scale: 1,
+        setScale(scale: number) {
+            image.scale = scale;
+            return image;
+        },
         setTexture(key: string) {
             image.texture = key;
             return image;
@@ -36,16 +42,19 @@ function createScene() {
     const scene = {
         textures: {
             exists: (key: string) => textures.has(key),
+            get: (key: string) => textures.get(key),
             addDynamicTexture: (key: string) => {
-                textures.add(key);
-                const texture = {
+                // A dynamic texture as the restoring code recognises it, recording what is drawn into it.
+                const texture: Phaser.Textures.DynamicTexture = Object.create(Phaser.Textures.DynamicTexture.prototype);
+                Object.assign(texture, {
                     draw(circle: { fill: number; radius: number }, x: number, y: number) {
                         drawn.push({ key, fill: circle.fill, radius: circle.radius, x, y });
                         return texture;
                     },
                     render: () => texture,
                     clear: () => texture,
-                };
+                });
+                textures.set(key, texture);
                 return texture;
             },
         },
@@ -66,12 +75,20 @@ function createScene() {
                 return image;
             },
         },
+        sys: {
+            game: {
+                renderer: {
+                    on: (event: string, listener: () => void) => listeners.set(event, listener),
+                    off: (event: string) => listeners.delete(event),
+                },
+            },
+        },
     } as unknown as GameScene;
-    return { scene, textures, drawn, circles, image };
+    return { scene, textures, drawn, circles, image, listeners };
 }
 
-function switchAt(x: number, y: number, depth = 100, visible = true): Entity {
-    return { x, y, depth, visible, displayWidth: 32, getGroundDrop: () => 0 } as unknown as Entity;
+function switchAt(x: number, y: number, depth = 100, visible = true) {
+    return { x, y, depth, visible, displayWidth: 32, getGroundDrop: () => 0 };
 }
 
 describe("SwitchIndicator", () => {
@@ -80,7 +97,8 @@ describe("SwitchIndicator", () => {
         new SwitchIndicator(scene);
         new SwitchIndicator(scene);
         expect(drawn.map(({ fill }) => fill)).toEqual([0x4ade80, 0x6b7280]);
-        expect(drawn.every(({ radius, x, y }) => radius === 2 && x === 4 && y === 4)).toBe(true);
+        // Nine times larger in its texture, at its centre.
+        expect(drawn.every(({ radius, x, y }) => radius === 18 && x === 36 && y === 36)).toBe(true);
         expect(circles.every((circle) => circle.destroy.mock.calls.length === 1)).toBe(true);
     });
 
@@ -88,10 +106,11 @@ describe("SwitchIndicator", () => {
         const { scene, image } = createScene();
         const indicator = new SwitchIndicator(scene);
         expect(indicator.update(switchAt(100, 200), false)).toBe(true);
-        expect(image.texture).toBe("switch-indicator-dot-6b7280");
+        expect(image.texture).toBe("switch-indicator-dot-x9-6b7280");
+        expect(image.scale).toBeCloseTo(1 / 9);
         expect([image.x, image.y, image.depth]).toEqual([128, 204, 100.1]);
         expect(indicator.update(switchAt(100, 200), true)).toBe(true);
-        expect(image.texture).toBe("switch-indicator-dot-4ade80");
+        expect(image.texture).toBe("switch-indicator-dot-x9-4ade80");
     });
 
     it("changes nothing when neither the switch nor its state changed", () => {
@@ -100,5 +119,15 @@ describe("SwitchIndicator", () => {
         indicator.update(switchAt(100, 200), true);
         expect(indicator.update(switchAt(100, 200), true)).toBe(false);
         expect(indicator.update(switchAt(100, 200, 100, false), true)).toBe(true);
+    });
+
+    it("draws the dots again when the WebGL context is back, and stops listening once taken away", () => {
+        const { scene, drawn, listeners } = createScene();
+        const indicator = new SwitchIndicator(scene);
+        expect(drawn).toHaveLength(2);
+        listeners.get(Phaser.Renderer.Events.RESTORE_WEBGL)?.();
+        expect(drawn.map(({ fill }) => fill)).toEqual([0x4ade80, 0x6b7280, 0x4ade80, 0x6b7280]);
+        indicator.destroy();
+        expect(listeners.size).toBe(0);
     });
 });

@@ -9,8 +9,13 @@ const RADIUS = 2;
 const DOT_STEP = 1 / 8;
 /** From the top-right corner of the image of the switch. */
 const INSET = 4;
-/** The side of the texture a dot is drawn in, its centre in the middle: room for the dot and its outline. */
-const DOT_TEXTURE_SIZE = 8;
+/**
+ * The dot is drawn into its texture this many times larger, and its image shown as much smaller: odd, so that the
+ * centre of each pixel of the screen falls on the centre of a pixel of the texture at the zoom of the game.
+ */
+const SUPERSAMPLING = 9;
+/** The side of the area a dot is drawn in, in map pixels, its centre in the middle: room for the dot and its outline. */
+const DOT_AREA = 8;
 
 /** Where the renderer tells that its WebGL context is back. */
 interface ContextEvents {
@@ -28,27 +33,32 @@ type DotScene = Pick<GameScene, "textures" | "add"> & { sys?: { game?: { rendere
  * Draws the dot of this colour into its texture: the circle it always was (eight sides, a dark outline), drawn by the
  * graphics card into a texture rather than on the map. An image is drawn with the images of the map, where a circle
  * between two of them made the graphics card start a new batch of them, twice (its fill, then its outline): three
- * dozen switches made the map seen from far take about a third longer to draw. At the zoom of the game the image is
- * the circle to the pixel; seen from far, the texture is scaled down instead of the circle, a pixel of a dot may differ.
+ * dozen switches made the map seen from far take about a third longer to draw.
+ *
+ * The circle is drawn nine times larger and its image shown nine times smaller: each pixel of the screen then shows
+ * what the circle covers at its centre, as when the circle was drawn on the map, at the zoom of the game and close to
+ * it zoomed in or out (a texture of the size of the dot, magnified, made a smaller and darker block of it).
  */
 function paintDot(scene: DotScene, texture: Phaser.Textures.DynamicTexture, colour: number): void {
-    const dot = scene.add.circle(0, 0, RADIUS, colour).setIterations(DOT_STEP).setStrokeStyle(1, 0x111827, 0.8);
-    texture
-        .clear()
-        .draw(dot, DOT_TEXTURE_SIZE / 2, DOT_TEXTURE_SIZE / 2)
-        .render();
+    const dot = scene.add
+        .circle(0, 0, RADIUS * SUPERSAMPLING, colour)
+        .setIterations(DOT_STEP)
+        .setStrokeStyle(SUPERSAMPLING, 0x111827, 0.8);
+    const centre = (DOT_AREA * SUPERSAMPLING) / 2;
+    texture.clear().draw(dot, centre, centre).render();
     dot.destroy();
 }
 
 function dotKey(colour: number): string {
-    return `switch-indicator-dot-${colour.toString(16)}`;
+    return `switch-indicator-dot-x${SUPERSAMPLING}-${colour.toString(16)}`;
 }
 
 /** The texture of the dot of this colour, drawn once for the game. */
 function dotTexture(scene: DotScene, colour: number): string {
     const key = dotKey(colour);
     if (scene.textures.exists(key)) return key;
-    const texture = scene.textures.addDynamicTexture(key, DOT_TEXTURE_SIZE, DOT_TEXTURE_SIZE);
+    const side = DOT_AREA * SUPERSAMPLING;
+    const texture = scene.textures.addDynamicTexture(key, side, side, false);
     if (texture) paintDot(scene, texture, colour);
     return key;
 }
@@ -65,7 +75,7 @@ export class SwitchIndicator {
     constructor(private readonly scene: DotScene) {
         this.onKey = dotTexture(scene, ON_COLOUR);
         this.offKey = dotTexture(scene, OFF_COLOUR);
-        this.dot = scene.add.image(0, 0, this.offKey);
+        this.dot = scene.add.image(0, 0, this.offKey).setScale(1 / SUPERSAMPLING);
         this.context = scene.sys?.game?.renderer;
         this.context?.on(Phaser.Renderer.Events.RESTORE_WEBGL, this.contextRestored);
     }
@@ -79,7 +89,10 @@ export class SwitchIndicator {
     };
 
     /** Follows the switch and shows whether a target is on. True when something changed on the screen. */
-    public update(entity: Entity, lit: boolean): boolean {
+    public update(
+        entity: Pick<Entity, "x" | "y" | "displayWidth" | "depth" | "visible" | "getGroundDrop">,
+        lit: boolean,
+    ): boolean {
         const x = entity.x + entity.displayWidth - INSET;
         // On the switch where it is drawn: lower in a hollow of a relief seen in 3/4, higher on a mount.
         const y = entity.y + INSET + entity.getGroundDrop();
