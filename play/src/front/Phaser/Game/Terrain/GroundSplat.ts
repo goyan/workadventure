@@ -1015,7 +1015,7 @@ export interface GroundWeights {
 }
 
 /**
- * The water of a drawing, as setWater takes it, told a few rows at a time: `rows` fills the rows from `fromRow` to
+ * The water of a drawing, told a few rows at a time: `rows` fills the rows from `fromRow` to
  * `toRow` (excluded) of the arrays it returns (the whole area each, the same arrays at each call) and returns them.
  */
 export interface WaterRows {
@@ -1023,7 +1023,11 @@ export interface WaterRows {
     rows(fromRow: number, toRow: number): WaterValues;
 }
 
-/** The arrays of setWater, a value (or two, for the current) a cell of the area. */
+/**
+ * The water over the cells of the area, a value (or two, for the current) a cell: its depth (TerrainWater.levelsOver),
+ * the foam of its waves, its current (cells a second, east then south), its depth as it is (seen in 3/4), the fetch of
+ * the wind over it (WindSea.fetchByte) and its depth unrounded (the slope of its surface is lit, writeSlopes).
+ */
 export interface WaterValues {
     wet: Uint8Array | undefined;
     foam?: Uint8Array;
@@ -1238,11 +1242,6 @@ export class GroundSplat {
         return this.canProject;
     }
 
-    /** Draws the relief in 3/4, or flat: read by the shaders at their next drawing. The grounds are to be laid again. */
-    public setOblique(oblique: boolean): void {
-        this.oblique = oblique && this.canProject;
-    }
-
     /** The cycle of the water this player sees (Frost.ts): frost, ice and wet ground. */
     private cycle: WaterCycle = { frost: 0, ice: 0, wet: 0, snowMm: 0 };
     private snow = 0;
@@ -1258,50 +1257,39 @@ export class GroundSplat {
     /** The sea the wind raises on the water (WindSeaShader); undefined: none (a light wind, or no wind). */
     private sea: SeaDrawing | undefined;
 
-    /** Lays the grounds over `area` from their weights. Nothing to draw: the ground shader is hidden. */
-    public setGround(area: GroundArea, weights: GroundWeights): void {
-        this.draw(area, weights, undefined);
-        this.work(() => true);
-    }
-
-    /**
-     * The depth of the water over the area (map pixels a cell, as the area of `setGround`); undefined: dry. With the
-     * foam of its waves, cell by cell (0 to 255); undefined: none.
-     */
-    /**
-     * The depth of the water over the area, its foam, and its current (cells a second, east then south, two a cell;
-     * undefined: still).
-     */
-    public setWater(
-        wet: Uint8Array | undefined,
-        strength: number,
-        foam?: Uint8Array,
-        flow?: Float32Array,
-        /** The depth of the water as it is, cell by cell: where its surface is, seen in 3/4. */
-        depths?: Float32Array,
-        /** The fetch of the wind over each cell (WindSea.fetchByte); undefined: no wind sea. */
-        fetch?: Uint8Array,
-        /** The depth of the water over each cell, unrounded (map px): the slope of its surface is lit (writeSlopes). */
-        exact?: Float32Array,
-    ): void {
-        const area = this.area;
-        if (!area || !this.pixels) return;
-        const values: WaterValues = { wet, foam, flow, depths, fetch, exact };
-        this.draw(area, undefined, { strength, rows: () => values });
-        this.work(() => true);
-    }
-
     /** The drawing under way, a few rows at each image (see draw); undefined: none. */
     private drawing: RowDrawing | undefined;
+    /** Whether the drawing under way draws the ground into the pixels shown last (an area of the same size). */
+    private drawingOverGround = false;
+    /** The ground of the pixels is not the one shown: a drawing of it was let go half done, or the shaders hidden. */
+    private groundStale = false;
+    /** The sums of the blur of the ground (smoothAcross), kept from one drawing to the next of the same size. */
+    private across: Uint16Array[] = [];
 
     /** Whether a drawing is under way: nothing it draws shows before it is done. */
     public isDrawing(): boolean {
         return this.drawing !== undefined;
     }
 
-    /** The drawing under way is let go: what was drawn before stays shown. */
+    /**
+     * The drawing under way is let go: what was drawn before stays shown. A ground half drawn over the pixels shown is
+     * drawn again, whole, at the next drawing (needsGround).
+     */
     public cancelDrawing(): void {
+        if (this.drawing && this.drawingOverGround) this.groundStale = true;
         this.drawing = undefined;
+    }
+
+    /**
+     * Whether a drawing over `area` must draw the ground with the water: none drawn yet, another size of area, or a
+     * ground whose drawing was let go (cancelDrawing) or whose shaders were hidden (hide). Water alone is refused then.
+     */
+    public needsGround(area: GroundArea): boolean {
+        return (
+            this.groundStale ||
+            this.pixels?.width !== area.columns * PACKS_ACROSS ||
+            this.pixels.height !== area.rows * PACKS_DOWN
+        );
     }
 
     /**
@@ -1316,23 +1304,30 @@ export class GroundSplat {
     }
 
     /**
-     * Starts a drawing of the ground (`ground`, as setGround takes it) and of the water (`water`, as setWater takes
-     * it) over `area`, made a few rows at a time by `work`, in place of one under way. The same bytes as setGround
-     * then setWater; nothing shows before the drawing is done: a new size of area gets new pictures only then, and the
+     * Starts a drawing of the ground (`ground`, when it changed) and of the water (`water`) over `area`, made a few
+     * rows at a time by `work`, in place of one under way. The same bytes as a drawing of the whole area at once
+     * (drawingStages); nothing shows before the drawing is done: a new size of area gets new pictures only then, and the
      * pixels are sent to the graphics card once, at the end. A whole drawing of a large map took up to tens of
      * milliseconds in one image (the hitches of the map seen from far, five times a second while the water moved).
      */
-    public draw(area: GroundArea, ground: GroundWeights | undefined, water: WaterRows | undefined): void {
+    public draw(
+        area: GroundArea,
+        ground: GroundWeights | undefined,
+        water: WaterRows | undefined,
+        /** Whether the relief is seen in 3/4 in this drawing: the shaders project it once the drawing is shown. */
+        obliqueAsked = false,
+    ): void {
         const { columns, rows } = area;
         const size = columns * rows;
         const width = columns * PACKS_ACROSS;
         const height = rows * PACKS_DOWN;
         const sameSize = this.pixels?.width === width && this.pixels.height === height;
-        // Water alone is drawn over the weights it was drawn with: an area of another size is drawn with its ground.
-        if (!ground && !sameSize) return;
+        // Water alone is drawn over the weights it was drawn with: an area of another size, or a ground let go half
+        // drawn, is drawn with its ground.
+        if (!ground && this.needsGround(area)) return;
+        const oblique = obliqueAsked && this.canProject;
         const pixels = sameSize && this.pixels ? this.pixels : opaquePixels(width, height);
-        const heightsWanted =
-            this.oblique && (ground ? ground.heights !== undefined : this.groundHeights !== undefined);
+        const heightsWanted = oblique && (ground ? ground.heights !== undefined : this.groundHeights !== undefined);
         const heights = heightsWanted
             ? this.heights?.width === columns * 2 && this.heights.height === rows
                 ? this.heights
@@ -1340,6 +1335,9 @@ export class GroundSplat {
             : undefined;
         const levels = this.levels.length === size ? this.levels : new Float32Array(size);
         const surface = this.surfaceHeights.length === size ? this.surfaceHeights : new Float32Array(size);
+        if (ground && (this.across[0]?.length !== size || this.across.length !== smoothedChannelCount())) {
+            this.across = Array.from({ length: smoothedChannelCount() }, () => new Uint16Array(size));
+        }
         const { stages, found } = drawingStages({
             data: pixels.data,
             columns,
@@ -1350,7 +1348,9 @@ export class GroundSplat {
             groundHeights: ground ? ground.heights : this.groundHeights,
             levels,
             surface,
+            across: this.across,
         });
+        this.drawingOverGround = ground !== undefined && pixels === this.pixels;
         this.drawing = new RowDrawing(stages, () => {
             const newPixels = pixels !== this.pixels;
             const newHeights = heights !== undefined && heights !== this.heights;
@@ -1363,7 +1363,11 @@ export class GroundSplat {
             if (newHeights) this.makeTexture(this.heightsKey, columns * 2, rows);
             if (newPixels || newHeights) this.setShaderTextures();
             if (newPixels) this.anyWater = false;
+            // The relief in 3/4, and the see-through of the water, as this drawing was made for them: shown with it.
+            this.oblique = oblique;
+            if (water) this.strength = water.strength;
             if (ground) {
+                this.groundStale = false;
                 this.anyPool = found.anyPool;
                 this.autumn = ground.autumn;
                 this.anyGround = found.anyGround;
@@ -1454,19 +1458,6 @@ export class GroundSplat {
     }
 
     /**
-     * The fetch of the wind over the area of the water (WindSea.fetchByte), cell by cell, when it alone changed: only
-     * its pack is written, and the picture sent again. Nothing else is laid again (the grounds, their smoothing).
-     */
-    public setFetch(fetch: Uint8Array | undefined): void {
-        const area = this.area;
-        const pixels = this.pixels;
-        // A drawing under way tells the fetch itself: sending the pixels now would show half of it.
-        if (!area || !pixels || this.drawing) return;
-        writeFetch(pixels.data, fetch, area.columns, area.rows);
-        this.upload();
-    }
-
-    /**
      * The sea the wind raises on the water, read by the water shader at its next drawing; and the foam its crests
      * leave, made again when due around the view of the camera (coarser on a modest graphics card).
      */
@@ -1539,6 +1530,8 @@ export class GroundSplat {
         this.anyWater = false;
         this.anyGround = false;
         this.anyPool = false;
+        // What the ground holds is forgotten: shown again, it is to be drawn again before any water over it.
+        this.groundStale = true;
     }
 
     public destroy(): void {
@@ -1630,9 +1623,9 @@ export interface DrawingFound {
 
 /**
  * The stages of a drawing of the weights (`data`, an area of `columns` × `rows` cells) and of the heights seen in 3/4
- * (`heights`, when drawn): the ground first (`ground`, as setGround draws it), then the water (`water`, as setWater
- * draws it), each a few rows at a time. Run in order, over all their rows, they give the bytes setGround then setWater
- * gave. `levels` and `surface` are worked in (a value a cell); `found` is filled as the stages are run.
+ * (`heights`, when drawn): the ground first (`ground`), then the water (`water`), each a few rows at a time. Run in
+ * order over all their rows, they give the bytes of the ground then the water drawn over the whole area at once (as
+ * they were drawn before). `levels` and `surface` are worked in (a value a cell); `found` is filled as they are run.
  */
 export function drawingStages(options: {
     data: Uint8ClampedArray;
@@ -1644,6 +1637,8 @@ export function drawingStages(options: {
     groundHeights: ArrayLike<number> | undefined;
     levels: Float32Array;
     surface: Float32Array;
+    /** The sums of the blur, smoothedChannelCount arrays of a value a cell; made here when not given. */
+    across?: readonly Uint16Array[];
 }): { stages: DrawingStage[]; found: DrawingFound } {
     const { data, columns, rows, ground, water, heights, groundHeights, levels, surface } = options;
     const size = columns * rows;
@@ -1651,7 +1646,7 @@ export function drawingStages(options: {
     const stages: DrawingStage[] = [];
     if (ground) {
         const pools = new Uint8Array(size);
-        const across = Array.from({ length: smoothedChannelCount() }, () => new Uint16Array(size));
+        const across = options.across ?? Array.from({ length: smoothedChannelCount() }, () => new Uint16Array(size));
         stages.push({
             rows,
             run: (from, to) => {
