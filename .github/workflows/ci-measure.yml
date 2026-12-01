@@ -16,10 +16,20 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: noiso-a, flags: "", ref: "", env: "0" }
-          - { name: noiso-b, flags: "", ref: "", env: "0" }
-          - { name: noiso-c, flags: "", ref: "", env: "0" }
-          - { name: noiso-d, flags: "--maxWorkers=2", ref: "", env: "0" }
+          - { name: "s1of6", flags: "--shard=1/6", ref: "" }
+          - { name: "s2of6", flags: "--shard=2/6", ref: "" }
+          - { name: "s3of6", flags: "--shard=3/6", ref: "" }
+          - { name: "s4of6", flags: "--shard=4/6", ref: "" }
+          - { name: "s5of6", flags: "--shard=5/6", ref: "" }
+          - { name: "s6of6", flags: "--shard=6/6", ref: "" }
+          - { name: "s1of8", flags: "--shard=1/8", ref: "" }
+          - { name: "s2of8", flags: "--shard=2/8", ref: "" }
+          - { name: "s3of8", flags: "--shard=3/8", ref: "" }
+          - { name: "s4of8", flags: "--shard=4/8", ref: "" }
+          - { name: "s5of8", flags: "--shard=5/8", ref: "" }
+          - { name: "s6of8", flags: "--shard=6/8", ref: "" }
+          - { name: "s7of8", flags: "--shard=7/8", ref: "" }
+          - { name: "s8of8", flags: "--shard=8/8", ref: "" }
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
