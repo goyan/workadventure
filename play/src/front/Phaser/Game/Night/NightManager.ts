@@ -50,7 +50,7 @@ import {
     sunPositionAt,
 } from "./NightClock";
 import type { SunPosition } from "./NightClock";
-import { roomAmbience, type AmbienceSettings } from "./AmbientLight";
+import { ClippedAreas, roomAmbience, type AmbienceSettings } from "./AmbientLight";
 import { moonPhaseAt, moonPositionAt } from "./MoonClock";
 import { halosWhereDrawn, NightHalos } from "./NightHalos";
 import { cityPlace, placeOfPoint, worldCityOf } from "./WorldDaylight";
@@ -123,6 +123,8 @@ export class NightManager {
     private readonly unsubscribeDarkness: Unsubscriber;
     private readonly unsubscribeIndirect: Unsubscriber;
     private ambienceSettings: AmbienceSettings = { strength: 0, fullShare: 1 };
+    /** The surfaces of the lights in the rooms, read back while their shapes stay the same (see ClippedAreas). */
+    private readonly clippedAreas = new ClippedAreas();
     // The light bounced around the rooms, worked out again only when the lights, the rooms or the setting changed.
     private ambience:
         | {
@@ -422,6 +424,7 @@ export class NightManager {
                 elevation: lamp.elevation,
             })),
             this.ambienceSettings,
+            this.clippedAreas,
         );
         this.ambience = { lamps: this.lamps, areas: this.areas, settings: this.ambienceSettings, lit };
         return lit;

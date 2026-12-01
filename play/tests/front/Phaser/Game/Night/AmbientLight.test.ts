@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { clippedArea, roomAmbience } from "../../../../../src/front/Phaser/Game/Night/AmbientLight";
+import { ClippedAreas, clippedArea, roomAmbience } from "../../../../../src/front/Phaser/Game/Night/AmbientLight";
 
 const square = (x: number, y: number, side: number) => [
     { x, y },
@@ -92,5 +92,54 @@ describe("roomAmbience", () => {
     it("reads a setting it cannot use as no bounced light", () => {
         expect(roomAmbience([room], [beam], { strength: Number.NaN, fullShare: 0.4 })).toEqual([]);
         expect(roomAmbience([room], [beam], { strength: 0.5, fullShare: 0 })[0].intensity).toBeCloseTo(0.5);
+    });
+});
+
+describe("roomAmbience with the surfaces kept from one image to the next", () => {
+    const settings = { strength: 0.5, fullShare: 0.4 };
+    const rooms = [
+        { id: "a", x: 0, y: 0, width: 100, height: 100 },
+        { id: "b", x: 100, y: 0, width: 60, height: 100 },
+        { id: "c", x: 0, y: 300, width: 100, height: 50 },
+    ];
+    // A lamp turning: a thin triangle sweeping around (130, 50), a new shape at each image.
+    const turning = (turn: number) => [
+        { x: 130, y: 50 },
+        { x: 130 + 80 * Math.cos(turn), y: 50 + 80 * Math.sin(turn) },
+        { x: 130 + 80 * Math.cos(turn + 0.4), y: 50 + 80 * Math.sin(turn + 0.4) },
+    ];
+
+    it("gives exactly what it gives without them, image after image, while a lamp turns", () => {
+        const still = [{ polygon: square(10, 10, 30) }, { polygon: square(90, 20, 30), intensity: 0.5 }];
+        const kept = new ClippedAreas();
+        for (let image = 0; image < 40; image++) {
+            const lights = [...still, { polygon: turning(image * 0.3) }];
+            expect(roomAmbience(rooms, lights, settings, kept)).toEqual(roomAmbience(rooms, lights, settings));
+        }
+    });
+
+    it("clips again a light given a new shape", () => {
+        const kept = new ClippedAreas();
+        expect(kept.of(square(0, 0, 20), rooms[0])).toBeCloseTo(400);
+        expect(kept.of(square(0, 0, 40), rooms[0])).toBeCloseTo(1600);
+    });
+
+    it("clips again a room moved in place", () => {
+        const kept = new ClippedAreas();
+        const shape = square(0, 0, 20);
+        const moving = { id: "m", x: 0, y: 0, width: 100, height: 100 };
+        expect(kept.of(shape, moving)).toBeCloseTo(400);
+        moving.x = 10;
+        expect(kept.of(shape, moving)).toBeCloseTo(200);
+    });
+
+    it("finds nothing of a light far from the room, as clipping it does", () => {
+        const kept = new ClippedAreas();
+        const far = square(500, 500, 20);
+        expect(kept.of(far, rooms[0])).toBe(clippedArea(far, rooms[0]));
+        expect(kept.of(far, rooms[0])).toBe(0);
+        // Touching the room by a corner only: still nothing.
+        const touching = square(100, 100, 20);
+        expect(kept.of(touching, rooms[0])).toBe(clippedArea(touching, rooms[0]));
     });
 });
