@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { get } from "svelte/store";
 import { DEFAULT_SKY_LIGHT_SETTINGS } from "../../../src/front/Phaser/Game/Night/SkyLight";

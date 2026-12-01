@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { afterEach, describe, expect, it } from "vitest";
 import { AvailabilityStatus } from "@workadventure/messages";
 import type { CalendarApiEvent } from "../../../src/common/Calendar";

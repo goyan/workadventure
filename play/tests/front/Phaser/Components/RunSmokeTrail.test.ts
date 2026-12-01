@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import * as Phaser from "phaser";
 import { describe, expect, it, vi } from "vitest";
 import type { GameScene } from "../../../../src/front/Phaser/Game/GameScene";

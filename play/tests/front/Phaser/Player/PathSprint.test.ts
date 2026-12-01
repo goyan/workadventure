@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Vehicle, VehicleMode, readVehicleState } from "@wa/front/Phaser/Vehicle/Vehicle";
 import { Player } from "../../../../src/front/Phaser/Player/Player";

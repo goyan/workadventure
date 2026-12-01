@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { CatastropheKind } from "@workadventure/messages";
 import type { CatastropheMessage } from "@workadventure/messages";
 import { afterEach, describe, expect, it, vi } from "vitest";

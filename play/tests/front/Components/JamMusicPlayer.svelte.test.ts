@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { flushSync, mount, unmount } from "svelte";
 import JamMusicPlayer from "../../../src/front/Components/ListeningZone/JamMusicPlayer.svelte";

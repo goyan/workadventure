@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
 import { EditorToolName } from "../../../../src/front/Phaser/Game/MapEditor/EditorToolName";
 import {

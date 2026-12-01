@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
 import { get } from "svelte/store";
 import { subMenusStore, SubMenusInterface } from "../../../src/front/Stores/MenuStore";

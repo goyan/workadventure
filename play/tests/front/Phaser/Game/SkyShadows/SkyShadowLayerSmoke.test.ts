@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
 import { SkyShadowLayer } from "../../../../../src/front/Phaser/Game/SkyShadows/SkyShadowLayer";
 import { area, fakeScene, square } from "./SkyLayerFakes";

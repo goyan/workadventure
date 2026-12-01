@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { get } from "svelte/store";
 import { DEFAULT_AUTO_WEATHER, WeatherType } from "@workadventure/map-editor";
 import { beforeEach, describe, expect, it, vi } from "vitest";

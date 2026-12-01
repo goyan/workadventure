@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import * as Phaser from "phaser";
 import { describe, expect, it, vi } from "vitest";
 import { RgbLampVisual } from "../../../../../src/front/Phaser/Game/Lamps/RgbLampVisual";

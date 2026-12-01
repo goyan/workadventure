@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { get, writable } from "svelte/store";
 import { afterEach, describe, expect, it } from "vitest";
 import { basicActiveStore, basicModeStore, isBasicActive, unlessBasic } from "../../../src/front/Stores/BasicModeStore";

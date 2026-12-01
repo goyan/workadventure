@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { snowShareOf, WeatherType } from "@workadventure/map-editor";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { RealForecastState } from "../../../../../src/front/Phaser/Game/Weather/RealWeather";

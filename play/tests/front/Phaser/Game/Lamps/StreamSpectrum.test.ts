@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { describe, expect, it, vi } from "vitest";
 import { StreamSpectrum } from "../../../../../src/front/Phaser/Game/Lamps/StreamSpectrum";
 

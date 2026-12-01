@@ -1,10 +1,21 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { agreedTiming, LyricsService } from "../../src/pusher/services/LyricsService";
 
+// The pause between two requests to LRCLIB (750 ms) is not waited for, a test that makes several would take seconds:
+// the pauses asked for are kept to check them.
+const pauses = vi.hoisted(() => [] as number[]);
+vi.mock("node:timers/promises", () => ({
+    setTimeout: (ms: number) => {
+        pauses.push(ms);
+        return Promise.resolve();
+    },
+}));
+
 const track = { title: "Test song", artist: "Test artist", album: "Test album", durationMs: 200_000 };
 const lyrics = { plainLyrics: "First\nSecond", syncedLyrics: "[00:01.00]First\n[00:02.00]Second", instrumental: false };
 
 afterEach(() => {
+    pauses.length = 0;
     vi.useRealTimers();
     vi.restoreAllMocks();
 });
@@ -248,7 +259,9 @@ describe("LyricsService", () => {
             expect(url.searchParams.get("artist_name")).toBe("Joe Bonamassa");
             expect(fetchFn.mock.calls[1][1]?.headers).toMatchObject({ "Lrclib-Client": expect.any(String) });
             // The provider pacing applies between the exact lookup and the search.
-            expect(times[1] - times[0]).toBeGreaterThanOrEqual(740);
+            expect(times).toHaveLength(2);
+            expect(pauses).toHaveLength(1);
+            expect(pauses[0]).toBeGreaterThanOrEqual(740);
         });
 
         it("prefers the same album, then the closest duration", async () => {

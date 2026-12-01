@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { describe, expect, it, vi } from "vitest";
 import type { CatastropheMessage } from "@workadventure/messages";
 import { DrainView } from "../../../../../src/front/Phaser/Game/Catastrophe/DrainView";

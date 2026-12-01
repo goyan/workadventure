@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Subject } from "rxjs";
 import { mock } from "vitest-mock-extended";

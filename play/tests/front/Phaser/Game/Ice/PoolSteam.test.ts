@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
 import { steamingPools, steamOver } from "@wa/front/Phaser/Game/Ice/FrozenPoolsView";
 

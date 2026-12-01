@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { EntityPrefab } from "@workadventure/map-editor";
 import type { EntityDataProperties } from "@workadventure/map-editor";
 import { get } from "svelte/store";

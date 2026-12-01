@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import * as Phaser from "phaser";
 import { beforeAll, describe, expect, it } from "vitest";
 import { GroundSplat } from "@wa/front/Phaser/Game/Terrain/GroundSplat";

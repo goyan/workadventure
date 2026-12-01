@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import * as Phaser from "phaser";
 import type { EntityPrefab, WAMEntityData } from "@workadventure/map-editor";
 import { mock } from "vitest-mock-extended";

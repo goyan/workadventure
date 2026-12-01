@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import type { ListeningZoneJam } from "@workadventure/map-editor";
 import type { SpotifyListening } from "@workadventure/messages";
 import { get, writable } from "svelte/store";

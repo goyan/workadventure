@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { PositionMessage_Direction } from "@workadventure/messages";
 import { describe, expect, it } from "vitest";
 import type { LightObstacles } from "../../../../../src/front/Phaser/Game/Lamps/RgbLampObstacles";

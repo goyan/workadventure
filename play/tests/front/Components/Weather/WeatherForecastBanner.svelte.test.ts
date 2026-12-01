@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { WeatherType } from "@workadventure/map-editor";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { flushSync, mount, unmount } from "svelte";

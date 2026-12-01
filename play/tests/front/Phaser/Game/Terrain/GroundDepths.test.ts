@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
 import { RELIEF_TILES_DEPTH } from "../../../../../src/front/Phaser/Game/Terrain/ReliefTiles";
 import { FOAM_DEPTH } from "../../../../../src/front/Phaser/Game/Terrain/WaterFlowView";

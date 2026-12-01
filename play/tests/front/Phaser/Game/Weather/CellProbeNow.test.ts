@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { coldGoneInMinutes, WeatherType } from "@workadventure/map-editor";
 import type { ColdMass } from "@workadventure/map-editor";
 import { beforeEach, describe, expect, it, vi } from "vitest";

@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { describe, expect, it, vi } from "vitest";
 import type { AreaData } from "@workadventure/map-editor";
 import type { CalendarEventInterface } from "@workadventure/shared-utils";

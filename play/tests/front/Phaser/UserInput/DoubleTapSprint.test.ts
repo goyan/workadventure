@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
 import { UserInputEvent } from "../../../../src/front/Phaser/UserInput/UserInputManager";
 import { DoubleTapSprint } from "../../../../src/front/Phaser/UserInput/DoubleTapSprint";

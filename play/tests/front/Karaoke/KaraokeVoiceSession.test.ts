@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { afterEach, expect, it, vi } from "vitest";
 import type { SpaceInterface } from "../../../src/front/Space/SpaceInterface";
 import { createKaraokeVoiceSession } from "../../../src/front/Karaoke/KaraokeVoiceSession";

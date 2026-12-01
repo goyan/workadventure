@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { Season } from "@workadventure/map-editor";
 import { describe, expect, it, vi } from "vitest";
 import { TreeSeasonEffects } from "../../../../../src/front/Phaser/Game/Nature/TreeSeasonEffects";

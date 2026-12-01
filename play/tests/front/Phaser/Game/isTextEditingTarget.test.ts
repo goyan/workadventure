@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
 import { isTextEditingTarget } from "../../../../src/front/Phaser/Game/MapEditor/isTextEditingTarget";
 

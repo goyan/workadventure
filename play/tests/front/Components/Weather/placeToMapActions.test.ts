@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { get, writable } from "svelte/store";
 import { WeatherType } from "@workadventure/map-editor";
 import type { WeatherLocation } from "@workadventure/map-editor";

@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
 import { cloudPatches } from "../../../../../src/front/Phaser/Game/Weather/Clouds";
 import {

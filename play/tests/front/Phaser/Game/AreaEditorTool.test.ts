@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import * as Phaser from "phaser";
 import { mock } from "vitest-mock-extended";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";

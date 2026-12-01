@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { get, writable } from "svelte/store";
 import { AvailabilityStatus, type SpotifyListening } from "@workadventure/messages";
 import { afterEach, describe, expect, it, vi } from "vitest";

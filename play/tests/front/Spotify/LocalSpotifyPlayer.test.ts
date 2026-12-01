@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { desktopSpotifyPlayer } from "../../../src/front/Spotify/LocalSpotifyPlayer";
 import type { DesktopSpotifyTrack, WorkAdventureDesktopApi } from "../../../src/front/Interfaces/DesktopAppInterfaces";

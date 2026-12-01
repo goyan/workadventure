@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import * as Phaser from "phaser";
 import { PositionMessage_Direction } from "@workadventure/messages";
 import { describe, expect, it } from "vitest";

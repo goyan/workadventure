@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { mockDeep, mockFn } from "vitest-mock-extended";
 import { get, writable } from "svelte/store";

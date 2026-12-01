@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { WeatherType } from "@workadventure/map-editor";
 import { describe, expect, it } from "vitest";
 import { dashboardRain } from "../../../../../src/front/Phaser/Game/Terrain/DashboardRain";

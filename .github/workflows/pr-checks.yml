@@ -1,7 +1,7 @@
 # Vérifications d'une pull request vers `infogene` (play, back et contrats partagés).
 # Reprend les étapes de l'ancien « Continuous Integration Play » d'upstream : types, svelte-check, lint, formatage, tests.
 #
-# Trois jobs en parallèle (types et formats, lint, tests) et le contrôle de la note de nouveautés, résumés par le contrôle exigé « Contrôles play », partagent l'installation `.github/actions/setup-play`
+# Un job de périmètre (quels jobs servent à la pull request), puis types et formats, lint, tests (en tranches) et back en parallèle, et le contrôle de la note de nouveautés, résumés par le contrôle exigé « Contrôles play », partagent l'installation `.github/actions/setup-play`
 # (`node_modules` en cache). Le lint garde un cache ESLint entre les exécutions : seuls les fichiers modifiés sont relus.
 # Les exécutions sur `infogene` (après fusion) remplissent ces caches : une PR ne peut lire que ceux de sa branche de base.
 # Limite du cache ESLint : les règles typées d'un fichier inchangé ne sont pas réévaluées quand un type importé change ;
@@ -29,8 +29,46 @@ env:
   NODE_OPTIONS: --max-old-space-size=8192
 
 jobs:
+  # Décide, d'après les fichiers de la pull request, quels jobs lui servent (play/scripts/ci-scope.mjs et sa spec dans
+  # play/tests/scripts/CiScope.test.ts) : un chemin inconnu lance tout, seuls les chemins listés comme sans rapport
+  # sont écartés. Après fusion (push), tout tourne, suite complète comprise.
+  scope:
+    name: Périmètre
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      play: ${{ steps.scope.outputs.play }}
+      back: ${{ steps.scope.outputs.back }}
+      tests: ${{ steps.scope.outputs.tests }}
+      shards: ${{ steps.scope.outputs.shards }}
+      shard_count: ${{ steps.scope.outputs.shard_count }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - name: Fichiers de la pull request
+        id: scope
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_FILES_URL: repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}/files
+        run: |
+          set -o pipefail
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            gh api --paginate "$PR_FILES_URL" --jq '.[] | [.status, .filename, (.previous_filename // "")] | @tsv' > "$RUNNER_TEMP/files.tsv"
+            echo "Fichiers modifiés : $(wc -l < "$RUNNER_TEMP/files.tsv")"
+          else
+            : > "$RUNNER_TEMP/files.tsv"
+          fi
+          node play/scripts/ci-scope.mjs < "$RUNNER_TEMP/files.tsv" | tee -a "$GITHUB_STEP_SUMMARY"
+
   types:
     name: Types et formats play
+    needs: scope
+    if: needs.scope.outputs.play == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -56,6 +94,19 @@ jobs:
         run: npm run pretty-check
         working-directory: play
 
+  back:
+    name: Types, lint et tests back
+    needs: scope
+    if: needs.scope.outputs.back == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup-play
+
       - name: Typecheck back et contrats partagés
         run: |
           npm run typecheck --workspace=workadventureback
@@ -79,6 +130,8 @@ jobs:
 
   lint:
     name: Lint play
+    needs: scope
+    if: needs.scope.outputs.play == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -102,20 +155,51 @@ jobs:
         run: npm run lint -- --cache --cache-strategy content --cache-location .eslintcache
         working-directory: play
 
+  # Sur une pull request qui ne touche que des modules (voir ci-scope.mjs), seuls les tests que le graphe d'imports relie
+  # aux fichiers modifiés tournent (`vitest list --changed`, contre la base de la fusion), plus les tests qui lisent le
+  # disque (sources, fichiers de données : le graphe ne les voit pas). Tout autre changement, et chaque push sur
+  # `infogene`, lance la suite complète ; dans les deux cas en tranches parallèles (`--shard`). Ni `isolate: false` (59 à 89 fichiers en échec, des
+  # fichiers différents à chaque exécution : les `vi.mock` fuient d'un fichier à l'autre), ni le préassemblage des
+  # dépendances (−15 %) ni le cache de modules de Vitest (aucun gain : le coût est l'évaluation de Phaser par fichier).
   tests:
     name: Tests play
+    needs: scope
+    if: needs.scope.outputs.play == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.scope.outputs.shards) }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           persist-credentials: false
+          # Le checkout d'une pull request est sa fusion avec la base : HEAD^1 est la base.
+          fetch-depth: ${{ needs.scope.outputs.tests == 'changed' && 2 || 1 }}
 
       - uses: ./.github/actions/setup-play
 
       - name: Tests unitaires
-        run: npm test -- --run
+        if: needs.scope.outputs.tests == 'full'
+        run: npm test -- --run --shard=${{ matrix.shard }}/${{ needs.scope.outputs.shard_count }}
         working-directory: play
+
+      - name: Tests touchés par la pull request
+        if: needs.scope.outputs.tests == 'changed'
+        working-directory: play
+        run: |
+          touched="$RUNNER_TEMP/touched.txt"
+          # `vitest list` seul : son échec (erreur de collecte, base introuvable) rend l'étape rouge, il ne réduit pas la suite.
+          npx vitest list --changed=HEAD^1 --filesOnly > "$RUNNER_TEMP/listed.txt"
+          grep -E '^(src|tests)/' "$RUNNER_TEMP/listed.txt" > "$touched" || true
+          echo "Tests reliés aux fichiers modifiés : $(wc -l < "$touched")"
+          # Les tests qui lisent le disque ou résolvent un chemin : toujours rejoués.
+          grep -rlE 'readFileSync|readdirSync|readFile\(|fs/promises|from "(node:)?fs"|\?raw|\?url|import\.meta\.(glob|url)|process\.cwd|__dirname' src tests --include='*.test.ts' >> "$touched" || true
+          sort -u -o "$touched" "$touched"
+          echo "Avec les tests qui lisent le disque : $(wc -l < "$touched")"
+          { echo "### Tests touchés"; echo; echo "$(wc -l < "$touched") fichiers sur la suite complète."; } >> "$GITHUB_STEP_SUMMARY"
+          npm test -- --run --passWithNoTests --shard=${{ matrix.shard }}/${{ needs.scope.outputs.shard_count }} $(cat "$touched")
 
   # Une pull request doit paraître dans « Nouveautés » (Outils → Nouveautés), dont les textes sont les sujets des
   # commits `feat|fix(front|carte): …` : au moins un de ses commits doit en être un, ou l'un d'eux doit dire qu'il n'y
@@ -155,18 +239,44 @@ jobs:
       - name: Mêmes octets que le noyau commité
         run: git diff --exit-code -- libs/map-editor/src/Terrain/WaterKernelWasm.generated.ts
 
-  # Seul contrôle exigé par la protection de `infogene` : vert seulement si les quatre jobs le sont (la note de
-  # nouveautés ne se contrôle que sur une pull request : ignorée après fusion).
+  # Seul contrôle exigé par la protection de `infogene` : il existe toujours et ne dépend que du périmètre (job `scope`).
+  # Un job dont le périmètre dit « oui » doit être vert ; un job que le périmètre écarte doit être ignoré (ou vert).
+  # Un job échoué, annulé ou ignoré à tort (le périmètre lui-même a échoué) rend le contrôle rouge. La note de nouveautés
+  # ne se contrôle que sur une pull request : ignorée après fusion.
   checks:
     name: Contrôles play
     if: always()
-    needs: [types, lint, tests, notes]
+    needs: [scope, types, back, lint, tests, notes]
     runs-on: ubuntu-latest
     steps:
       - name: Résultat des jobs
+        env:
+          SCOPE: ${{ needs.scope.result }}
+          PLAY: ${{ needs.scope.outputs.play }}
+          BACK: ${{ needs.scope.outputs.back }}
+          TYPES: ${{ needs.types.result }}
+          BACK_RESULT: ${{ needs.back.result }}
+          LINT: ${{ needs.lint.result }}
+          TESTS: ${{ needs.tests.result }}
+          NOTES: ${{ needs.notes.result }}
         run: |
-          echo "types=${{ needs.types.result }} lint=${{ needs.lint.result }} tests=${{ needs.tests.result }} notes=${{ needs.notes.result }}"
-          test "${{ needs.types.result }}" = success
-          test "${{ needs.lint.result }}" = success
-          test "${{ needs.tests.result }}" = success
-          test "${{ needs.notes.result }}" = success || test "${{ github.event_name }}/${{ needs.notes.result }}" = push/skipped
+          echo "scope=$SCOPE (play=$PLAY back=$BACK) types=$TYPES back=$BACK_RESULT lint=$LINT tests=$TESTS notes=$NOTES"
+          test "$SCOPE" = success
+          # Un périmètre vide ou illisible ne vaut pas « rien à faire » : seuls true et false sont des réponses, et après
+          # une fusion (push) tout doit tourner.
+          for answer in "$PLAY" "$BACK"; do
+            test "$answer" = true || test "$answer" = false
+          done
+          if [ "$GITHUB_EVENT_NAME" != pull_request ]; then
+            test "$PLAY" = true
+            test "$BACK" = true
+          fi
+          # expected <périmètre> <résultat> : « true » exige success, « false » accepte success ou skipped.
+          expected() {
+            if [ "$1" = true ]; then test "$2" = success; else test "$2" = success || test "$2" = skipped; fi
+          }
+          expected "$PLAY" "$TYPES"
+          expected "$PLAY" "$LINT"
+          expected "$PLAY" "$TESTS"
+          expected "$BACK" "$BACK_RESULT"
+          test "$NOTES" = success || test "$GITHUB_EVENT_NAME/$NOTES" = push/skipped

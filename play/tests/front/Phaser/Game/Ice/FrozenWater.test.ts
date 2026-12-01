@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { describe, expect, it, vi } from "vitest";
 import { poolSoilCode, TERRAIN_CELL, TERRAIN_CHUNK } from "@workadventure/map-editor";
 import type { TerrainData } from "@workadventure/map-editor";

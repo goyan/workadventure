@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { readable } from "svelte/store";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MessageNotification, SERVICE_WORKER_NOTIFICATION_TIMEOUT_MS } from "./MessageNotification";

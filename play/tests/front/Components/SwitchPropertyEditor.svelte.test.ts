@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import type { SwitchPropertyData } from "@workadventure/map-editor";
 import { flushSync, mount, unmount } from "svelte";
 import { get } from "svelte/store";

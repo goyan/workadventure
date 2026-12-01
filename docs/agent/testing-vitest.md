@@ -2,6 +2,12 @@
 
 Vitest test locations vary by package: some are under `tests/`, while others are colocated under `src/`.
 
+## Environment (play)
+
+The `play` tests run in the `node` environment by default (creating jsdom for every file cost ~40 % of the suite). A
+test that needs `window`, `document`, `localStorage`, Phaser or a Svelte component starts with
+`// @vitest-environment jsdom` (first line); without it, it fails at once with `window is not defined`.
+
 ## Run a single test once
 
 ```bash

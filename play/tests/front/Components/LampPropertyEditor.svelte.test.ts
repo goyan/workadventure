@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { flushSync, mount, unmount } from "svelte";
 import LampPropertyEditor from "../../../src/front/Components/MapEditor/PropertyEditor/LampPropertyEditor.svelte";

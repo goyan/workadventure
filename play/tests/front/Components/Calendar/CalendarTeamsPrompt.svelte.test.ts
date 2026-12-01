@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import type { CalendarEventInterface } from "@workadventure/shared-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { flushSync, mount, unmount } from "svelte";

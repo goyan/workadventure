@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { describe, expect, it, vi } from "vitest";
 import { PositionMessage_Direction } from "@workadventure/messages";
 import { Player } from "@wa/front/Phaser/Player/Player";
