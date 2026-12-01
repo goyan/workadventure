@@ -1015,6 +1015,34 @@ export interface GroundWeights {
 }
 
 /**
+ * The water of a drawing, as setWater takes it, told a few rows at a time: `rows` fills the rows from `fromRow` to
+ * `toRow` (excluded) of the arrays it returns (the whole area each, the same arrays at each call) and returns them.
+ */
+export interface WaterRows {
+    strength: number;
+    rows(fromRow: number, toRow: number): WaterValues;
+}
+
+/** The arrays of setWater, a value (or two, for the current) a cell of the area. */
+export interface WaterValues {
+    wet: Uint8Array | undefined;
+    foam?: Uint8Array;
+    flow?: Float32Array;
+    depths?: Float32Array;
+    fetch?: Uint8Array;
+    exact?: Float32Array;
+}
+
+/** A part of a drawing: worked out over `rows` rows, a few at a time, in order. */
+export interface DrawingStage {
+    rows: number;
+    run(fromRow: number, toRow: number): void;
+}
+
+/** Rows of the weights worked out at a time, between two looks at the time left for the image. */
+export const ROWS_PER_STEP = 8;
+
+/**
  * The pass of the foam of the wind sea (WindSeaFoam): the weights of the ground, read as the water shader reads them,
  * tell it where the water is open and deep enough to break (as the water shader, WHITECAP_MIN_DEPTH_PX outdoors) and
  * the fetch of the wind there.
@@ -1232,66 +1260,8 @@ export class GroundSplat {
 
     /** Lays the grounds over `area` from their weights. Nothing to draw: the ground shader is hidden. */
     public setGround(area: GroundArea, weights: GroundWeights): void {
-        const pixels = this.pixelsFor(area);
-        const { columns, rows } = area;
-        const data = pixels.data;
-        const at = (pack: number, cell: number): number => texel(pack, cell, columns, rows);
-        const pools = poolCellsOf(weights.soils, columns * rows);
-        let any = false;
-        for (let cell = 0; cell < columns * rows; cell++) {
-            for (let soil = 0; soil < 6; soil++) {
-                const value = weights.soils.get(soil + 1)?.[cell] ? 255 : 0;
-                if (value) any = true;
-                data[at(Math.floor(soil / 3), cell) + (soil % 3)] = value;
-            }
-            const grass = weights.grass?.[cell] ?? 0;
-            const snow = weights.snow?.[cell] ?? 0;
-            data[at(2, cell)] = grass;
-            data[at(2, cell) + 1] = snow;
-            const relief = at(3, cell);
-            data[relief] = weights.dug[cell] ?? 0;
-            data[relief + 1] = weights.raised[cell] ?? 0;
-            data[relief + 2] = weights.ash?.[cell] ?? 0;
-            const meadow = at(4, cell);
-            data[meadow] = weights.straw?.[cell] ?? 0;
-            data[meadow + 1] = weights.fire?.[cell] ?? 0;
-            data[meadow + 2] = weights.outdoor ? (weights.outdoor[cell] ? 255 : 0) : 255;
-            const image = weights.imagePools?.[cell] ?? 0;
-            const style = pools[cell]
-                ? poolStyleAt(weights.poolStyles, pools[cell] - 1)
-                : image
-                  ? { ...DEFAULT_POOL_STYLE, hot: image === 2 }
-                  : undefined;
-            const pool = at(5, cell);
-            data[pool] = style ? 255 : 0;
-            data[pool + 1] = style ? Math.min(255, Math.round(style.depthPx)) : 0;
-            data[pool + 2] = style?.hot ? 255 : 0;
-            writeColor(data, at(6, cell), style?.water);
-            writeColor(data, at(7, cell), style?.coping);
-            data[at(8, cell)] = weights.ice?.[cell] ?? 0;
-            data[at(8, cell) + 1] = image ? 255 : 0;
-            const moisture = weights.moisture?.[cell] ?? 0;
-            if (grass || snow || style || moisture || data[relief] || data[relief + 1] || data[relief + 2]) any = true;
-            if (data[meadow] || data[meadow + 1]) any = true;
-        }
-        writeMoisture(data, weights.moisture, columns, rows);
-        this.anyPool = pools.some((value) => value > 0) || (weights.imagePools?.some((value) => value > 0) ?? false);
-        if (this.anyPool) spreadPoolColours(data, columns, rows);
-        if (any) smoothWeights(data, columns, rows);
-        this.autumn = weights.autumn;
-        this.anyGround = any;
-        if (this.oblique && weights.heights) {
-            // Seen in 3/4: the exact heights of the ground, and of what is seen (the ground, until the water is told).
-            const heights = this.heightsFor(area);
-            this.groundHeights = weights.heights;
-            writeHeights(heights.data, 0, weights.heights, columns, rows);
-            writeHeights(heights.data, 1, weights.heights, columns, rows);
-            this.uploadHeights();
-        }
-        this.upload();
-        this.place(this.groundShader, area, any || this.anyWater);
-        // The pools are drawn by the water shader, over the shades of the relief: it shows with them, water or not.
-        this.place(this.waterShader, area, this.anyWater || this.anyPool);
+        this.draw(area, weights, undefined);
+        this.work(() => true);
     }
 
     /**
@@ -1315,38 +1285,112 @@ export class GroundSplat {
         exact?: Float32Array,
     ): void {
         const area = this.area;
-        const pixels = this.pixels;
-        if (!area || !pixels) return;
-        this.strength = strength;
+        if (!area || !this.pixels) return;
+        const values: WaterValues = { wet, foam, flow, depths, fetch, exact };
+        this.draw(area, undefined, { strength, rows: () => values });
+        this.work(() => true);
+    }
+
+    /** The drawing under way, a few rows at each image (see draw); undefined: none. */
+    private drawing: RowDrawing | undefined;
+
+    /** Whether a drawing is under way: nothing it draws shows before it is done. */
+    public isDrawing(): boolean {
+        return this.drawing !== undefined;
+    }
+
+    /** The drawing under way is let go: what was drawn before stays shown. */
+    public cancelDrawing(): void {
+        this.drawing = undefined;
+    }
+
+    /**
+     * Works on the drawing under way, a few rows at a time, while `more` says there is time left in the image (one
+     * step at least). Returns true when there is no drawing left: it was done, sent to the graphics card and shown.
+     */
+    public work(more: () => boolean): boolean {
+        if (!this.drawing) return true;
+        const done = this.drawing.work(more);
+        if (done) this.drawing = undefined;
+        return done;
+    }
+
+    /**
+     * Starts a drawing of the ground (`ground`, as setGround takes it) and of the water (`water`, as setWater takes
+     * it) over `area`, made a few rows at a time by `work`, in place of one under way. The same bytes as setGround
+     * then setWater; nothing shows before the drawing is done: a new size of area gets new pictures only then, and the
+     * pixels are sent to the graphics card once, at the end. A whole drawing of a large map took up to tens of
+     * milliseconds in one image (the hitches of the map seen from far, five times a second while the water moved).
+     */
+    public draw(area: GroundArea, ground: GroundWeights | undefined, water: WaterRows | undefined): void {
         const { columns, rows } = area;
-        if (this.oblique && this.heights && this.groundHeights) {
-            const size = columns * rows;
-            if (this.surfaceHeights.length !== size) this.surfaceHeights = new Float32Array(size);
-            for (let cell = 0; cell < size; cell++) {
-                this.surfaceHeights[cell] = (this.groundHeights[cell] ?? 0) + Math.max(0, depths?.[cell] ?? 0);
+        const size = columns * rows;
+        const width = columns * PACKS_ACROSS;
+        const height = rows * PACKS_DOWN;
+        const sameSize = this.pixels?.width === width && this.pixels.height === height;
+        // Water alone is drawn over the weights it was drawn with: an area of another size is drawn with its ground.
+        if (!ground && !sameSize) return;
+        const pixels = sameSize && this.pixels ? this.pixels : opaquePixels(width, height);
+        const heightsWanted =
+            this.oblique && (ground ? ground.heights !== undefined : this.groundHeights !== undefined);
+        const heights = heightsWanted
+            ? this.heights?.width === columns * 2 && this.heights.height === rows
+                ? this.heights
+                : new ImageData(columns * 2, rows)
+            : undefined;
+        const levels = this.levels.length === size ? this.levels : new Float32Array(size);
+        const surface = this.surfaceHeights.length === size ? this.surfaceHeights : new Float32Array(size);
+        const { stages, found } = drawingStages({
+            data: pixels.data,
+            columns,
+            rows,
+            ground,
+            water,
+            heights: heights?.data,
+            groundHeights: ground ? ground.heights : this.groundHeights,
+            levels,
+            surface,
+        });
+        this.drawing = new RowDrawing(stages, () => {
+            const newPixels = pixels !== this.pixels;
+            const newHeights = heights !== undefined && heights !== this.heights;
+            this.area = area;
+            this.pixels = pixels;
+            this.levels = levels;
+            this.surfaceHeights = surface;
+            if (heights) this.heights = heights;
+            if (newPixels) this.makeTexture(this.key, width, height);
+            if (newHeights) this.makeTexture(this.heightsKey, columns * 2, rows);
+            if (newPixels || newHeights) this.setShaderTextures();
+            if (newPixels) this.anyWater = false;
+            if (ground) {
+                this.anyPool = found.anyPool;
+                this.autumn = ground.autumn;
+                this.anyGround = found.anyGround;
+                if (heights && ground.heights) this.groundHeights = ground.heights;
             }
-            writeHeights(this.heights.data, 1, this.surfaceHeights, columns, rows);
-            this.uploadHeights();
-        }
-        const any = writeWater(pixels.data, wet, columns, rows);
-        // The foam of the waves, in the red of pack 9.
-        writeFoam(pixels.data, wet, foam, columns, rows);
-        writeFlow(pixels.data, flow, columns, rows);
-        writeFetch(pixels.data, fetch, columns, rows);
-        // The surface of the water where it holds enough (its ground, dug or raised, and the water over it): its
-        // slope is lit by the water shader.
-        if (exact) {
-            const size = columns * rows;
-            if (this.levels.length !== size) this.levels = new Float32Array(size);
-            waterLevels(pixels.data, exact, this.levels, columns, rows);
-        }
-        writeSlopes(pixels.data, exact ? this.levels : undefined, columns, rows);
-        if (!any && !this.anyWater) return;
-        this.anyWater = any;
-        this.upload();
-        // The ground under the water is wet: the ground shader darkens it, painted or not.
-        this.place(this.groundShader, area, this.anyGround || any);
-        this.place(this.waterShader, area, any || this.anyPool);
+            if (heights && (ground?.heights || (water && this.groundHeights))) this.uploadHeights();
+            const waterShown = water !== undefined && (found.anyWater || this.anyWater);
+            if (waterShown) {
+                // The water is gone from the whole area: nothing of the wind over it is told either.
+                if (!found.anyWater) writeFetch(pixels.data, undefined, columns, rows);
+                this.anyWater = found.anyWater;
+            }
+            if (ground || waterShown) {
+                this.upload();
+                // The ground under the water is wet: the ground shader darkens it, painted or not.
+                this.place(this.groundShader, area, this.anyGround || this.anyWater);
+                // The pools are drawn by the water shader, over the shades of the relief: it shows with them.
+                this.place(this.waterShader, area, this.anyWater || this.anyPool);
+            }
+        });
+    }
+
+    /** A canvas texture of this size for the weights or the heights, in place of the one before (smooth). */
+    private makeTexture(key: string, width: number, height: number): void {
+        if (this.scene.textures.exists(key)) this.scene.textures.remove(key);
+        const canvas = this.scene.textures.createCanvas(key, width, height);
+        canvas?.setFilter(Phaser.Textures.FilterMode.LINEAR);
     }
 
     /** Whether water is drawn: its surface moves, the scene must be drawn again for it. */
@@ -1416,7 +1460,8 @@ export class GroundSplat {
     public setFetch(fetch: Uint8Array | undefined): void {
         const area = this.area;
         const pixels = this.pixels;
-        if (!area || !pixels) return;
+        // A drawing under way tells the fetch itself: sending the pixels now would show half of it.
+        if (!area || !pixels || this.drawing) return;
         writeFetch(pixels.data, fetch, area.columns, area.rows);
         this.upload();
     }
@@ -1516,21 +1561,6 @@ export class GroundSplat {
         this.bindWaterTextures();
     }
 
-    /** The pixels of the heights for this area (two packs side by side); a new canvas when its size changes. */
-    private heightsFor(area: GroundArea): ImageData {
-        const width = area.columns * 2;
-        const height = area.rows;
-        if (!this.heights || this.heights.width !== width || this.heights.height !== height) {
-            this.heights = new ImageData(width, height);
-            if (this.scene.textures.exists(this.heightsKey)) this.scene.textures.remove(this.heightsKey);
-            const canvas = this.scene.textures.createCanvas(this.heightsKey, width, height);
-            // Smooth: the height is read straight between the centres of two cells.
-            canvas?.setFilter(Phaser.Textures.FilterMode.LINEAR);
-            this.setShaderTextures();
-        }
-        return this.heights;
-    }
-
     private uploadHeights(): void {
         const texture = this.scene.textures.get(this.heightsKey);
         if (!(texture instanceof Phaser.Textures.CanvasTexture) || !this.heights) return;
@@ -1576,24 +1606,6 @@ export class GroundSplat {
         return source ? [source.width, source.height] : [256, 256];
     }
 
-    /** The pixels of the weights for this area; a new canvas when its size changes. */
-    private pixelsFor(area: GroundArea): ImageData {
-        const width = area.columns * PACKS_ACROSS;
-        const height = area.rows * PACKS_DOWN;
-        if (!this.pixels || this.pixels.width !== width || this.pixels.height !== height) {
-            this.pixels = new ImageData(width, height);
-            // Opaque: a canvas keeps its colours premultiplied, a weight in a transparent pixel would be lost.
-            for (let at = 3; at < this.pixels.data.length; at += 4) this.pixels.data[at] = 255;
-            if (this.scene.textures.exists(this.key)) this.scene.textures.remove(this.key);
-            const canvas = this.scene.textures.createCanvas(this.key, width, height);
-            canvas?.setFilter(Phaser.Textures.FilterMode.LINEAR);
-            this.setShaderTextures();
-            this.anyWater = false;
-        }
-        this.area = area;
-        return this.pixels;
-    }
-
     private upload(): void {
         const texture = this.scene.textures.get(this.key);
         if (!(texture instanceof Phaser.Textures.CanvasTexture) || !this.pixels) return;
@@ -1607,6 +1619,198 @@ export class GroundSplat {
             .setSize(area.columns * area.cell, area.rows * area.cell)
             .setVisible(visible);
     }
+}
+
+/** What a drawing found while it was made: whether its ground, its pools and its water hold anything to draw. */
+export interface DrawingFound {
+    anyGround: boolean;
+    anyPool: boolean;
+    anyWater: boolean;
+}
+
+/**
+ * The stages of a drawing of the weights (`data`, an area of `columns` × `rows` cells) and of the heights seen in 3/4
+ * (`heights`, when drawn): the ground first (`ground`, as setGround draws it), then the water (`water`, as setWater
+ * draws it), each a few rows at a time. Run in order, over all their rows, they give the bytes setGround then setWater
+ * gave. `levels` and `surface` are worked in (a value a cell); `found` is filled as the stages are run.
+ */
+export function drawingStages(options: {
+    data: Uint8ClampedArray;
+    columns: number;
+    rows: number;
+    ground: GroundWeights | undefined;
+    water: WaterRows | undefined;
+    heights: Uint8ClampedArray | undefined;
+    groundHeights: ArrayLike<number> | undefined;
+    levels: Float32Array;
+    surface: Float32Array;
+}): { stages: DrawingStage[]; found: DrawingFound } {
+    const { data, columns, rows, ground, water, heights, groundHeights, levels, surface } = options;
+    const size = columns * rows;
+    const found: DrawingFound = { anyGround: false, anyPool: false, anyWater: false };
+    const stages: DrawingStage[] = [];
+    if (ground) {
+        const pools = new Uint8Array(size);
+        const across = Array.from({ length: smoothedChannelCount() }, () => new Uint16Array(size));
+        stages.push({
+            rows,
+            run: (from, to) => {
+                if (writeGround(data, ground, pools, columns, rows, from, to)) found.anyGround = true;
+                writeMoisture(data, ground.moisture, columns, rows, from, to);
+                for (let cell = from * columns; cell < to * columns; cell++) {
+                    if (pools[cell] > 0 || (ground.imagePools?.[cell] ?? 0) > 0) found.anyPool = true;
+                }
+            },
+        });
+        // The colours of the pools around them, then the blur: each reads the rows around its own, all written first.
+        stages.push({ rows, run: (from, to) => found.anyPool && spreadPoolColours(data, columns, rows, from, to) });
+        stages.push({
+            rows,
+            run: (from, to) => found.anyGround && smoothAcross(data, columns, rows, across, from, to),
+        });
+        stages.push({ rows, run: (from, to) => found.anyGround && smoothDown(data, columns, rows, across, from, to) });
+        const ownHeights = ground.heights;
+        if (heights && ownHeights) {
+            // Seen in 3/4: the exact heights of the ground, and of what is seen (the ground, until the water is told).
+            stages.push({
+                rows,
+                run: (from, to) => {
+                    writeHeights(heights, 0, ownHeights, columns, rows, from, to);
+                    writeHeights(heights, 1, ownHeights, columns, rows, from, to);
+                },
+            });
+        }
+    }
+    if (water) {
+        let values: WaterValues | undefined;
+        stages.push({
+            rows,
+            run: (from, to) => {
+                values = water.rows(from, to);
+                if (heights && groundHeights) {
+                    for (let cell = from * columns; cell < to * columns; cell++) {
+                        surface[cell] = (groundHeights[cell] ?? 0) + Math.max(0, values.depths?.[cell] ?? 0);
+                    }
+                    writeHeights(heights, 1, surface, columns, rows, from, to);
+                }
+                if (writeWater(data, values.wet, columns, rows, from, to)) found.anyWater = true;
+                // The foam of the waves, in the red of pack 9.
+                writeFoam(data, values.wet, values.foam, columns, rows, from, to);
+                writeFlow(data, values.flow, columns, rows, from, to);
+                writeFetch(data, values.fetch, columns, rows, from, to);
+                // The surface of the water where it holds enough (its ground and the water over it): its slope is lit.
+                if (values.exact) waterLevels(data, values.exact, levels, columns, rows, from, to);
+            },
+        });
+        // The slope of a cell reads the surface of the rows on each side: the levels of every row are known first.
+        stages.push({
+            rows,
+            run: (from, to) => writeSlopes(data, values?.exact ? levels : undefined, columns, rows, from, to),
+        });
+    }
+    return { stages, found };
+}
+
+/**
+ * A drawing made a few rows at a time (see drawingStages), then committed (sent to the graphics card and shown) once,
+ * when all its stages are run.
+ */
+export class RowDrawing {
+    private stage = 0;
+    private row = 0;
+
+    constructor(
+        private readonly stages: readonly DrawingStage[],
+        private readonly commit: () => void,
+    ) {}
+
+    /**
+     * Runs ROWS_PER_STEP rows of the stage under way, again while `more` says there is time left (one step at least),
+     * and commits the drawing once its last row is run. Returns whether it is done.
+     */
+    public work(more: () => boolean): boolean {
+        do {
+            const stage = this.stages[this.stage];
+            if (!stage) break;
+            const to = Math.min(stage.rows, this.row + ROWS_PER_STEP);
+            if (this.row < to) stage.run(this.row, to);
+            this.row = to;
+            if (to >= stage.rows) {
+                this.stage++;
+                this.row = 0;
+            }
+        } while (this.stage < this.stages.length && more());
+        if (this.stage < this.stages.length) return false;
+        this.commit();
+        return true;
+    }
+}
+
+/**
+ * The weights of the ground over the rows from `fromRow` to `toRow` (excluded) of an area: its soils, grass, snow,
+ * relief, meadow, pools and ice, cell by cell (the moisture apart, writeMoisture). `pools` gets the style of pool of
+ * each of these cells plus one (0: none). Returns whether any of them holds anything to draw.
+ */
+export function writeGround(
+    data: Uint8ClampedArray,
+    weights: GroundWeights,
+    pools: Uint8Array,
+    columns: number,
+    rows: number,
+    fromRow = 0,
+    toRow = rows,
+): boolean {
+    const at = (pack: number, cell: number): number => texel(pack, cell, columns, rows);
+    for (const [code, cells] of weights.soils) {
+        const style = poolStyleOf(code);
+        if (style === undefined) continue;
+        for (let cell = fromRow * columns; cell < toRow * columns; cell++) if (cells[cell]) pools[cell] = style + 1;
+    }
+    let any = false;
+    for (let cell = fromRow * columns; cell < toRow * columns; cell++) {
+        for (let soil = 0; soil < 6; soil++) {
+            const value = weights.soils.get(soil + 1)?.[cell] ? 255 : 0;
+            if (value) any = true;
+            data[at(Math.floor(soil / 3), cell) + (soil % 3)] = value;
+        }
+        const grass = weights.grass?.[cell] ?? 0;
+        const snow = weights.snow?.[cell] ?? 0;
+        data[at(2, cell)] = grass;
+        data[at(2, cell) + 1] = snow;
+        const relief = at(3, cell);
+        data[relief] = weights.dug[cell] ?? 0;
+        data[relief + 1] = weights.raised[cell] ?? 0;
+        data[relief + 2] = weights.ash?.[cell] ?? 0;
+        const meadow = at(4, cell);
+        data[meadow] = weights.straw?.[cell] ?? 0;
+        data[meadow + 1] = weights.fire?.[cell] ?? 0;
+        data[meadow + 2] = weights.outdoor ? (weights.outdoor[cell] ? 255 : 0) : 255;
+        const image = weights.imagePools?.[cell] ?? 0;
+        const style = pools[cell]
+            ? poolStyleAt(weights.poolStyles, pools[cell] - 1)
+            : image
+              ? { ...DEFAULT_POOL_STYLE, hot: image === 2 }
+              : undefined;
+        const pool = at(5, cell);
+        data[pool] = style ? 255 : 0;
+        data[pool + 1] = style ? Math.min(255, Math.round(style.depthPx)) : 0;
+        data[pool + 2] = style?.hot ? 255 : 0;
+        writeColor(data, at(6, cell), style?.water);
+        writeColor(data, at(7, cell), style?.coping);
+        data[at(8, cell)] = weights.ice?.[cell] ?? 0;
+        data[at(8, cell) + 1] = image ? 255 : 0;
+        const moisture = weights.moisture?.[cell] ?? 0;
+        if (grass || snow || style || moisture || data[relief] || data[relief + 1] || data[relief + 2]) any = true;
+        if (data[meadow] || data[meadow + 1]) any = true;
+    }
+    return any;
+}
+
+/** Pixels for the weights, opaque: a canvas keeps its colours premultiplied, a weight in a transparent pixel is lost. */
+function opaquePixels(width: number, height: number): ImageData {
+    const pixels = new ImageData(width, height);
+    for (let at = 3; at < pixels.data.length; at += 4) pixels.data[at] = 255;
+    return pixels;
 }
 
 /**
@@ -1636,33 +1840,84 @@ export const SMOOTHED_CHANNELS: readonly (readonly number[])[] = [
  * stroke of the relief tool and each change of the meadow: half a second on a map seen whole).
  */
 export function smoothWeights(data: Uint8ClampedArray, columns: number, rows: number): void {
-    const across = new Uint16Array(columns * rows);
-    // The bytes of a row of the texture: the packs are laid PACKS_ACROSS wide (see texel).
-    const width = columns * PACKS_ACROSS * 4;
+    const across = smoothedChannels().map(() => new Uint16Array(columns * rows));
+    smoothAcross(data, columns, rows, across);
+    smoothDown(data, columns, rows, across);
+}
+
+/** The channels smoothWeights blurs, pack by pack (see SMOOTHED_CHANNELS). */
+function smoothedChannels(): { pack: number; channel: number }[] {
+    const channels: { pack: number; channel: number }[] = [];
     for (let pack = 0; pack < PACKS; pack++) {
-        const origin = (Math.floor(pack / PACKS_ACROSS) * rows * width) / 4 + (pack % PACKS_ACROSS) * columns;
-        for (const channel of SMOOTHED_CHANNELS[pack] ?? []) {
-            const first = origin * 4 + channel;
-            for (let row = 0; row < rows; row++) {
-                const line = first + row * width;
-                for (let column = 0; column < columns; column++) {
-                    const left = data[line + Math.max(0, column - 1) * 4];
-                    const right = data[line + Math.min(columns - 1, column + 1) * 4];
-                    across[row * columns + column] = left + 2 * data[line + column * 4] + right;
-                }
-            }
-            for (let row = 0; row < rows; row++) {
-                const above = Math.max(0, row - 1) * columns;
-                const here = row * columns;
-                const below = Math.min(rows - 1, row + 1) * columns;
-                const line = first + row * width;
-                for (let column = 0; column < columns; column++) {
-                    const total = across[above + column] + 2 * across[here + column] + across[below + column];
-                    data[line + column * 4] = Math.round(total / 16);
-                }
+        for (const channel of SMOOTHED_CHANNELS[pack] ?? []) channels.push({ pack, channel });
+    }
+    return channels;
+}
+
+/** How many channels smoothWeights blurs: the arrays of sums smoothAcross fills. */
+export function smoothedChannelCount(): number {
+    return smoothedChannels().length;
+}
+
+/** Where the byte of a channel of the first cell of a pack is in the pixels of the weights (see texel). */
+function channelStart(pack: number, channel: number, columns: number, rows: number): number {
+    const width = columns * PACKS_ACROSS * 4;
+    const origin = (Math.floor(pack / PACKS_ACROSS) * rows * width) / 4 + (pack % PACKS_ACROSS) * columns;
+    return origin * 4 + channel;
+}
+
+/**
+ * The first half of smoothWeights, over the rows from `fromRow` to `toRow` (excluded): each smoothed channel summed
+ * across (1-2-1) into `across`, one array a channel (smoothedChannelCount of them). Every row is to be summed across
+ * before any is summed down (smoothDown changes the bytes in place).
+ */
+export function smoothAcross(
+    data: Uint8ClampedArray,
+    columns: number,
+    rows: number,
+    across: readonly Uint16Array[],
+    fromRow = 0,
+    toRow = rows,
+): void {
+    const width = columns * PACKS_ACROSS * 4;
+    smoothedChannels().forEach(({ pack, channel }, index) => {
+        const first = channelStart(pack, channel, columns, rows);
+        const sums = across[index];
+        for (let row = fromRow; row < toRow; row++) {
+            const line = first + row * width;
+            for (let column = 0; column < columns; column++) {
+                const left = data[line + Math.max(0, column - 1) * 4];
+                const right = data[line + Math.min(columns - 1, column + 1) * 4];
+                sums[row * columns + column] = left + 2 * data[line + column * 4] + right;
             }
         }
-    }
+    });
+}
+
+/** The second half of smoothWeights, over the rows from `fromRow` to `toRow` (excluded): the sums added down, rounded. */
+export function smoothDown(
+    data: Uint8ClampedArray,
+    columns: number,
+    rows: number,
+    across: readonly Uint16Array[],
+    fromRow = 0,
+    toRow = rows,
+): void {
+    const width = columns * PACKS_ACROSS * 4;
+    smoothedChannels().forEach(({ pack, channel }, index) => {
+        const first = channelStart(pack, channel, columns, rows);
+        const sums = across[index];
+        for (let row = fromRow; row < toRow; row++) {
+            const above = Math.max(0, row - 1) * columns;
+            const here = row * columns;
+            const below = Math.min(rows - 1, row + 1) * columns;
+            const line = first + row * width;
+            for (let column = 0; column < columns; column++) {
+                const total = sums[above + column] + 2 * sums[here + column] + sums[below + column];
+                data[line + column * 4] = Math.round(total / 16);
+            }
+        }
+    });
 }
 
 /** Where a cell of a pack is in the pixels of the weights (its red byte): the packs in a grid PACKS_ACROSS wide. */
@@ -1670,11 +1925,18 @@ export function smoothWeights(data: Uint8ClampedArray, columns: number, rows: nu
  * The colours of the pools also in the cells around them (their style, water and coping, not whether they are a pool):
  * the smoothed shape of a pool reaches into a cell beside it at an inner corner, drawn there in its colours, not black.
  */
-export function spreadPoolColours(data: Uint8ClampedArray, columns: number, rows: number): void {
-    const source = data.slice();
+export function spreadPoolColours(
+    data: Uint8ClampedArray,
+    columns: number,
+    rows: number,
+    fromRow = 0,
+    toRow = rows,
+): void {
+    // Only the cells beside a pool are written, and only from pool cells, which are never written, nor whether a cell is
+    // a pool (the red of pack 5): nothing written is read, the rows can be spread a few at a time.
     const isPool = (column: number, row: number): boolean =>
-        (source[texel(5, row * columns + column, columns, rows)] ?? 0) > 0;
-    for (let row = 0; row < rows; row++) {
+        (data[texel(5, row * columns + column, columns, rows)] ?? 0) > 0;
+    for (let row = fromRow; row < toRow; row++) {
         for (let column = 0; column < columns; column++) {
             if (isPool(column, row)) continue;
             const from = poolNeighbour(column, row, columns, rows, isPool);
@@ -1684,7 +1946,7 @@ export function spreadPoolColours(data: Uint8ClampedArray, columns: number, rows
                 const to = texel(pack, cell, columns, rows);
                 const at = texel(pack, from, columns, rows);
                 for (let channel = pack === 5 ? 1 : 0; channel < 3; channel++)
-                    data[to + channel] = source[at + channel] ?? 0;
+                    data[to + channel] = data[at + channel] ?? 0;
             }
         }
     }
@@ -1716,9 +1978,11 @@ export function writeWater(
     wet: Uint8Array | undefined,
     columns: number,
     rows: number,
+    fromRow = 0,
+    toRow = rows,
 ): boolean {
     let any = false;
-    for (let cell = 0; cell < columns * rows; cell++) {
+    for (let cell = fromRow * columns; cell < toRow * columns; cell++) {
         const depth = wet?.[cell] ?? 0;
         if (depth > 0) any = true;
         data[texel(2, cell, columns, rows) + 2] = Math.min(255, Math.round((depth * 255) / WATER_SCALE_PX));
@@ -1785,8 +2049,10 @@ export function writeMoisture(
     moisture: Uint8Array | undefined,
     columns: number,
     rows: number,
+    fromRow = 0,
+    toRow = rows,
 ): void {
-    for (let cell = 0; cell < columns * rows; cell++) {
+    for (let cell = fromRow * columns; cell < toRow * columns; cell++) {
         data[texel(9, cell, columns, rows) + MOISTURE_CHANNEL] = moisture?.[cell] ?? 0;
     }
 }
@@ -1797,8 +2063,10 @@ export function writeFoam(
     foam: Uint8Array | undefined,
     columns: number,
     rows: number,
+    fromRow = 0,
+    toRow = rows,
 ): void {
-    for (let cell = 0; cell < columns * rows; cell++) {
+    for (let cell = fromRow * columns; cell < toRow * columns; cell++) {
         data[texel(9, cell, columns, rows)] = (wet?.[cell] ?? 0) > 0 ? (foam?.[cell] ?? 0) : 0;
     }
 }
@@ -1809,8 +2077,10 @@ export function writeFetch(
     fetch: Uint8Array | undefined,
     columns: number,
     rows: number,
+    fromRow = 0,
+    toRow = rows,
 ): void {
-    for (let cell = 0; cell < columns * rows; cell++) {
+    for (let cell = fromRow * columns; cell < toRow * columns; cell++) {
         data[texel(FETCH_PACK, cell, columns, rows)] = fetch?.[cell] ?? 0;
     }
 }
@@ -1825,8 +2095,10 @@ export function waterLevels(
     levels: Float32Array,
     columns: number,
     rows: number,
+    fromRow = 0,
+    toRow = rows,
 ): void {
-    for (let cell = 0; cell < columns * rows; cell++) {
+    for (let cell = fromRow * columns; cell < toRow * columns; cell++) {
         const held = exact[cell] ?? 0;
         const at = texel(3, cell, columns, rows);
         levels[cell] = held >= SLOPE_WET_PX ? data[at + 1] - data[at] + held : Number.NaN;
@@ -1844,9 +2116,11 @@ export function writeSlopes(
     levels: Float32Array | undefined,
     columns: number,
     rows: number,
+    fromRow = 0,
+    toRow = rows,
 ): void {
     const byte = (slope: number): number => Math.max(1, Math.min(255, Math.round(128 + slope * SLOPE_UNITS)));
-    for (let row = 0; row < rows; row++) {
+    for (let row = fromRow; row < toRow; row++) {
         for (let column = 0; column < columns; column++) {
             const cell = row * columns + column;
             const at = texel(SLOPE_PACK, cell, columns, rows);
@@ -1888,10 +2162,12 @@ export function writeFlow(
     flow: Float32Array | undefined,
     columns: number,
     rows: number,
+    fromRow = 0,
+    toRow = rows,
 ): void {
     const byte = (speed: number): number =>
         128 + Math.max(-127, Math.min(127, Math.round((Number.isFinite(speed) ? speed : 0) * FLOW_UNITS)));
-    for (let cell = 0; cell < columns * rows; cell++) {
+    for (let cell = fromRow * columns; cell < toRow * columns; cell++) {
         const at = texel(FLOW_PACK, cell, columns, rows);
         data[at] = byte(flow?.[cell * 2] ?? 0);
         data[at + 1] = byte(flow?.[cell * 2 + 1] ?? 0);
@@ -1920,17 +2196,6 @@ export function texel(pack: number, cell: number, columns: number, rows: number)
     const row = Math.floor(cell / columns) + down * rows;
     const column = (cell % columns) + across * columns;
     return (row * columns * PACKS_ACROSS + column) * 4;
-}
-
-/** The style of pool of each cell, plus one (0: no pool), from the soils painted (a pool is kept as a soil). */
-function poolCellsOf(soils: ReadonlyMap<number, Uint8Array>, size: number): Uint8Array {
-    const pools = new Uint8Array(size);
-    for (const [code, cells] of soils) {
-        const style = poolStyleOf(code);
-        if (style === undefined) continue;
-        for (let cell = 0; cell < size; cell++) if (cells[cell]) pools[cell] = style + 1;
-    }
-    return pools;
 }
 
 function writeColor(data: Uint8ClampedArray, at: number, color: string | undefined): void {
