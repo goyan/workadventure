@@ -1,3 +1,4 @@
+import { afterAll, vi } from "vitest";
 import type { FrontConfigurationInterface } from "../../src/common/FrontConfigurationInterface";
 
 // Vitest setup: provide a minimal MediaStream polyfill for Node test environment
@@ -150,3 +151,24 @@ if (typeof HTMLCanvasElement !== "undefined") {
 // suite, and made CI runners exceed their memory limit (SIGKILL / exit 137).
 // Modules that need Phaser import it themselves; the few tests that also need `globalThis.Phaser`
 // set it at the top of their own file (see src/front/Space/tests/*.test.ts).
+
+// Files do not run in isolation: they share the worker (and what is loaded in it: Phaser, Svelte, the test libraries)
+// to avoid loading everything again for each of the 800 files. So that a file leaves nothing behind for the next one:
+// modules of the game are loaded again (the state of their singletons), and the globals, timers, storage and page
+// that a test changed are put back at the end of the file.
+vi.resetModules();
+
+afterAll(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+    vi.restoreAllMocks();
+    if (typeof localStorage !== "undefined") {
+        localStorage.clear();
+        sessionStorage.clear();
+    }
+    if (typeof document !== "undefined") {
+        document.body.innerHTML = "";
+        document.head.innerHTML = "";
+    }
+});

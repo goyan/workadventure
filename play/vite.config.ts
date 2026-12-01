@@ -144,6 +144,7 @@ export default defineConfig(({ mode }) => {
             environment: "node",
             // Threads start faster than forks and share the code cache: ~20 % off the run, same results.
             pool: "threads",
+            isolate: process.env.WA_VITEST_ISOLATE !== "0",
             globals: true,
             setupFiles: ["./tests/setup/vitest.setup.ts"],
             coverage: {
