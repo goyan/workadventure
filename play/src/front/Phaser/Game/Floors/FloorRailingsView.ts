@@ -241,3 +241,4 @@ export class FloorRailingsView {
         this.context?.off(Phaser.Renderer.Events.RESTORE_WEBGL, this.contextRestored);
     }
 }
+// essai CI
