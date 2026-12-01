@@ -16,8 +16,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: node-default, flags: "", env: "" }
-          - { name: node-default-threads, flags: "--pool=threads", env: "" }
+          - { name: cfg, flags: "", env: "" }
+          - { name: cfg-fscache, flags: "--experimental.fsModuleCache", env: "" }
+          - { name: cfg-forks, flags: "--pool=forks", env: "" }
+          - { name: cfg-shard4, flags: "--shard=1/4", env: "" }
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
@@ -49,3 +51,8 @@ jobs:
               console.log("ERR "+t.name.replace(/.*\/play\//,"")+" :: "+m.replace(/\s+/g," ").slice(0,260));
             }
           ' | tee -a $GITHUB_STEP_SUMMARY || true
+      - name: Deuxième passe (caches chauds)
+        if: contains(matrix.flags, 'fsModuleCache')
+        working-directory: play
+        run: |
+          npx vitest --run ${{ matrix.flags }} --reporter=default 2>&1 | sed 's/\x1b\[[0-9;]*m//g' | grep -E "Test Files|Tests |Duration" | tee -a $GITHUB_STEP_SUMMARY || true
