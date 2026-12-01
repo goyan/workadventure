@@ -76,6 +76,79 @@ export function clippedArea(polygon: readonly Point[], rect: Pick<NightRect, "x"
     return Math.abs(doubled) / 2;
 }
 
+/** The rectangle a shape stays within. */
+interface Bounds {
+    left: number;
+    top: number;
+    right: number;
+    bottom: number;
+}
+
+function boundsOf(polygon: readonly Point[]): Bounds {
+    const bounds = { left: Infinity, top: Infinity, right: -Infinity, bottom: -Infinity };
+    for (const point of polygon) {
+        bounds.left = Math.min(bounds.left, point.x);
+        bounds.top = Math.min(bounds.top, point.y);
+        bounds.right = Math.max(bounds.right, point.x);
+        bounds.bottom = Math.max(bounds.bottom, point.y);
+    }
+    return bounds;
+}
+
+/** The surface of a rectangle, and the rectangle it was clipped to (a room moved in place is clipped again). */
+interface ClippedSurface {
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+    surface: number;
+}
+
+/**
+ * The surfaces of the lights in the rooms, kept from one image to the next (see clippedArea). A turning lamp gets a
+ * new shape at every image and the list of the lights is made again with it, while the other lights keep theirs: only
+ * the new shapes are clipped again, the others are read back. The shapes of the lights are never changed in place (a
+ * new shape is a new array), and a room is clipped again when its rectangle changed. A light far from a room is not
+ * clipped at all: entirely on one side of it, nothing of it is in the room. The surfaces are the same numbers as
+ * clippedArea gives.
+ */
+export class ClippedAreas {
+    private readonly shapes = new WeakMap<
+        readonly Point[],
+        { bounds: Bounds; rooms: WeakMap<NightRect, ClippedSurface> }
+    >();
+
+    public of(polygon: readonly Point[], rect: NightRect): number {
+        let shape = this.shapes.get(polygon);
+        if (!shape) {
+            shape = { bounds: boundsOf(polygon), rooms: new WeakMap() };
+            this.shapes.set(polygon, shape);
+        }
+        const { bounds } = shape;
+        if (
+            bounds.right < rect.x ||
+            bounds.left > rect.x + rect.width ||
+            bounds.bottom < rect.y ||
+            bounds.top > rect.y + rect.height
+        ) {
+            return 0;
+        }
+        const kept = shape.rooms.get(rect);
+        if (
+            kept !== undefined &&
+            kept.x === rect.x &&
+            kept.y === rect.y &&
+            kept.width === rect.width &&
+            kept.height === rect.height
+        ) {
+            return kept.surface;
+        }
+        const surface = clippedArea(polygon, rect);
+        shape.rooms.set(rect, { x: rect.x, y: rect.y, width: rect.width, height: rect.height, surface });
+        return surface;
+    }
+}
+
 /**
  * The light bounced around the rooms: a room a light comes into (through a door, from a lamp in a corner) is lit
  * faintly all over, as the floor and the walls it falls on send some of it back. Each room is lit by the share of its
@@ -86,6 +159,7 @@ export function roomAmbience(
     rooms: readonly (NightRect & { id: string })[],
     lights: readonly AmbientSource[],
     settings: AmbienceSettings,
+    clipped?: ClippedAreas,
 ): LitArea[] {
     const strength = Math.min(1, settings.strength);
     if (!(strength > 0)) {
@@ -101,7 +175,8 @@ export function roomAmbience(
         let reached = 0;
         for (const light of lights) {
             if (light.polygon && isAtAreaLevel(room, light.elevation ?? 0)) {
-                reached += clippedArea(light.polygon, room) * Math.min(1, Math.max(0, light.intensity ?? 1));
+                const area = clipped ? clipped.of(light.polygon, room) : clippedArea(light.polygon, room);
+                reached += area * Math.min(1, Math.max(0, light.intensity ?? 1));
             }
         }
         const intensity = strength * Math.min(1, reached / surface / fullShare);
