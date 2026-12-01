@@ -12,10 +12,11 @@ import { pathToFileURL } from "node:url";
 // path never hides a dependency: the front imports `libs/` and `messages/` (never `back/` or `map-storage/`), the
 // back imports `libs/messages` and `libs/shared-utils` (never `play/`).
 
-// Measured on ubuntu-latest (2026-12-01, 825 files): the whole suite takes ~8 min in one job, ~3m50 in 4 slices and ~3m
-// in 6; slices are balanced by file, not by duration, so more of them stop paying quickly. The touched tests of a
-// change to a central module (a hundred and more files, the slowest to import) still take ~2m30 in one job: two slices.
-export const FULL_SUITE_SHARDS = 4;
+// Measured on ubuntu-latest (2026-12-01, 834 files, jobs from start to end, ~40 s of which are the setup of the job):
+// 4 slices ~2m10, 6 slices 65 to 89 s, 8 slices 64 to 104 s (the slices are balanced by file, not by duration: more of
+// them stop paying). The touched tests of a change to a central module (a hundred and more files, the slowest to
+// import) take ~1m30 in two slices.
+export const FULL_SUITE_SHARDS = 6;
 export const TOUCHED_TESTS_SHARDS = 2;
 
 const DOCS = /^(docs\/|[^/]+\.md$|.*\.md$)/;
