@@ -5,11 +5,16 @@ import { pathToFileURL } from "node:url";
 // Decides which `pr-checks` jobs a pull request needs, from the files it changes.
 // Usage: git diff --name-status … | node play/scripts/ci-scope.mjs      (or the GitHub files API as "status<TAB>path")
 // Prints, and appends to $GITHUB_OUTPUT: `play` (types, lint and tests of the front), `back` (types, lint and tests of
-// the back and the shared contracts) and `tests` (`full`, `changed` or `none`).
+// the back and the shared contracts), `tests` (`full`, `changed` or `none`) and `shards` (the matrix of the test job:
+// one job for the touched tests, FULL_SUITE_SHARDS parallel slices of `vitest --shard` for the whole suite).
 //
 // The rule is "skip only what is known to be unrelated": a path that is not listed below runs everything. A listed
 // path never hides a dependency: the front imports `libs/` and `messages/` (never `back/` or `map-storage/`), the
 // back imports `libs/messages` and `libs/shared-utils` (never `play/`).
+
+// Measured on ubuntu-latest (2026-12-01, 825 files): the whole suite takes ~8 min in one job, ~3m50 in 4 slices and ~3m
+// in 6; slices are balanced by file, not by duration, so more of them stop paying quickly.
+export const FULL_SUITE_SHARDS = 4;
 
 const DOCS = /^(docs\/|[^/]+\.md$|.*\.md$)/;
 const UNRELATED_TO_PLAY = [DOCS, /^back\//, /^map-storage\//];
@@ -64,7 +69,10 @@ async function main() {
 
 if (argv[1] !== undefined && import.meta.url === pathToFileURL(argv[1]).href) {
     const scope = await main();
-    const lines = Object.entries(scope).map(([key, value]) => `${key}=${value}`);
+    const shards = scope.tests === "full" ? Array.from({ length: FULL_SUITE_SHARDS }, (_, index) => index + 1) : [1];
+    const lines = Object.entries({ ...scope, shards: JSON.stringify(shards), shard_count: shards.length }).map(
+        ([key, value]) => `${key}=${value}`,
+    );
     console.log(lines.join("\n"));
     if (env.GITHUB_OUTPUT) {
         appendFileSync(env.GITHUB_OUTPUT, `${lines.join("\n")}\n`);
