@@ -102,3 +102,4 @@ More information on running end-to-end tests can be found in the [`/tests/README
 ### A bad wording or a missing language
 
 If you notice a translation error or missing language you can help us by following the [how to translate](docs/others/contributing/how-to-translate.md) documentation.
+essai CI
