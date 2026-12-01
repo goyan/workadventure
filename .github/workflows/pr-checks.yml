@@ -29,8 +29,43 @@ env:
   NODE_OPTIONS: --max-old-space-size=8192
 
 jobs:
+  # Décide, d'après les fichiers de la pull request, quels jobs lui servent (play/scripts/ci-scope.mjs et sa spec dans
+  # play/tests/scripts/CiScope.test.ts) : un chemin inconnu lance tout, seuls les chemins listés comme sans rapport
+  # sont écartés. Après fusion (push), tout tourne, suite complète comprise.
+  scope:
+    name: Périmètre
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      play: ${{ steps.scope.outputs.play }}
+      back: ${{ steps.scope.outputs.back }}
+      tests: ${{ steps.scope.outputs.tests }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - name: Fichiers de la pull request
+        id: scope
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_FILES_URL: repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}/files
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            gh api --paginate "$PR_FILES_URL" --jq '.[] | [.status, .filename, (.previous_filename // "")] | @tsv' > "$RUNNER_TEMP/files.tsv"
+            echo "Fichiers modifiés : $(wc -l < "$RUNNER_TEMP/files.tsv")"
+          else
+            : > "$RUNNER_TEMP/files.tsv"
+          fi
+          node play/scripts/ci-scope.mjs < "$RUNNER_TEMP/files.tsv" | tee -a "$GITHUB_STEP_SUMMARY"
+
   types:
     name: Types et formats play
+    needs: scope
+    if: needs.scope.outputs.play == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -56,6 +91,19 @@ jobs:
         run: npm run pretty-check
         working-directory: play
 
+  back:
+    name: Types, lint et tests back
+    needs: scope
+    if: needs.scope.outputs.back == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup-play
+
       - name: Typecheck back et contrats partagés
         run: |
           npm run typecheck --workspace=workadventureback
@@ -79,6 +127,8 @@ jobs:
 
   lint:
     name: Lint play
+    needs: scope
+    if: needs.scope.outputs.play == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -104,6 +154,8 @@ jobs:
 
   tests:
     name: Tests play
+    needs: scope
+    if: needs.scope.outputs.play == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -155,18 +207,35 @@ jobs:
       - name: Mêmes octets que le noyau commité
         run: git diff --exit-code -- libs/map-editor/src/Terrain/WaterKernelWasm.generated.ts
 
-  # Seul contrôle exigé par la protection de `infogene` : vert seulement si les quatre jobs le sont (la note de
-  # nouveautés ne se contrôle que sur une pull request : ignorée après fusion).
+  # Seul contrôle exigé par la protection de `infogene` : il existe toujours et ne dépend que du périmètre (job `scope`).
+  # Un job dont le périmètre dit « oui » doit être vert ; un job que le périmètre écarte doit être ignoré (ou vert).
+  # Un job échoué, annulé ou ignoré à tort (le périmètre lui-même a échoué) rend le contrôle rouge. La note de nouveautés
+  # ne se contrôle que sur une pull request : ignorée après fusion.
   checks:
     name: Contrôles play
     if: always()
-    needs: [types, lint, tests, notes]
+    needs: [scope, types, back, lint, tests, notes]
     runs-on: ubuntu-latest
     steps:
       - name: Résultat des jobs
+        env:
+          SCOPE: ${{ needs.scope.result }}
+          PLAY: ${{ needs.scope.outputs.play }}
+          BACK: ${{ needs.scope.outputs.back }}
+          TYPES: ${{ needs.types.result }}
+          BACK_RESULT: ${{ needs.back.result }}
+          LINT: ${{ needs.lint.result }}
+          TESTS: ${{ needs.tests.result }}
+          NOTES: ${{ needs.notes.result }}
         run: |
-          echo "types=${{ needs.types.result }} lint=${{ needs.lint.result }} tests=${{ needs.tests.result }} notes=${{ needs.notes.result }}"
-          test "${{ needs.types.result }}" = success
-          test "${{ needs.lint.result }}" = success
-          test "${{ needs.tests.result }}" = success
-          test "${{ needs.notes.result }}" = success || test "${{ github.event_name }}/${{ needs.notes.result }}" = push/skipped
+          echo "scope=$SCOPE (play=$PLAY back=$BACK) types=$TYPES back=$BACK_RESULT lint=$LINT tests=$TESTS notes=$NOTES"
+          test "$SCOPE" = success
+          # expected <périmètre> <résultat> : « true » exige success, « false » accepte success ou skipped.
+          expected() {
+            if [ "$1" = true ]; then test "$2" = success; else test "$2" = success || test "$2" = skipped; fi
+          }
+          expected "$PLAY" "$TYPES"
+          expected "$PLAY" "$LINT"
+          expected "$PLAY" "$TESTS"
+          expected "$BACK" "$BACK_RESULT"
+          test "$NOTES" = success || test "$GITHUB_EVENT_NAME/$NOTES" = push/skipped
