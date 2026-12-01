@@ -131,8 +131,6 @@ export default defineConfig(({ mode }) => {
             environment: "jsdom",
             globals: true,
             setupFiles: ["./tests/setup/vitest.setup.ts"],
-            // TEMPORAIRE (mesures de la CI, retiré avant la PR) : préassemblage des dépendances.
-            ...(process.env.WA_VITEST_OPTIMIZER ? { deps: { optimizer: { client: { enabled: true } } } } : {}),
             coverage: {
                 all: true,
                 include: ["src/*.ts", "src/**/*.ts"],
