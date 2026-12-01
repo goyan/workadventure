@@ -16,14 +16,21 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: cfg, flags: "", env: "" }
-          - { name: cfg-fscache, flags: "--experimental.fsModuleCache", env: "" }
-          - { name: cfg-forks, flags: "--pool=forks", env: "" }
-          - { name: cfg-shard4, flags: "--shard=1/4", env: "" }
+          - { name: orig-a, flags: "", ref: "origin-infogene" }
+          - { name: orig-b, flags: "", ref: "origin-infogene" }
+          - { name: cfg-a, flags: "", ref: "" }
+          - { name: cfg-b, flags: "", ref: "" }
+          - { name: cfgfs-a, flags: "--experimental.fsModuleCache", ref: "" }
+          - { name: cfgfs-b, flags: "--experimental.fsModuleCache", ref: "" }
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           persist-credentials: false
+      - name: Configuration d'origine (infogene)
+        if: matrix.ref != ''
+        run: |
+          git fetch --depth=1 origin infogene
+          git checkout FETCH_HEAD -- play/vite.config.ts
       - uses: ./.github/actions/setup-play
       - name: happy-dom
         if: matrix.env == 'happy-dom'
@@ -33,7 +40,7 @@ jobs:
       - name: Suite (première passe)
         working-directory: play
         env:
-          WA_VITEST_ENV: ${{ matrix.env }}
+          X: 1
         run: |
           npx vitest --run ${{ matrix.flags }} --reporter=default --reporter=json --outputFile.json=/tmp/r1.json --experimental.importDurations.print=true --experimental.importDurations.limit=40 2>&1 | sed 's/\x1b\[[0-9;]*m//g' | grep -vE '^\s*(stdout|stderr) \|' | tail -200 | tee /tmp/o1.txt || true
       - name: Échecs
