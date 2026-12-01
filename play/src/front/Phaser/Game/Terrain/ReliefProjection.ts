@@ -125,14 +125,48 @@ export function hiddenBehindRim(
     dropOf: (x: number, y: number) => number,
     /** The deepest water of the map: a lake on a mount draws its surface that much higher still. */
     deepestWater = 0,
+    /**
+     * The depth of the water of a cell (at its centre), when `dropOf` reads the water between the centres of the cells
+     * as the ground (waterDepthAtPoint): the water around the point is read instead of the deepest of the map.
+     */
+    waterOfCell?: (column: number, row: number) => number,
 ): boolean {
     if (!terrain) return false;
     const drawn = y + dropOf(x, y);
-    const end = drawn + riseOf(terrain, deepestWater);
+    const end = drawn + nearRiseOf(terrain, x, y, drawn + riseOf(terrain, deepestWater), deepestWater, waterOfCell);
     for (let south = Math.floor(y) + 1; south < end; south++) {
         if (south + dropOf(x, south) < drawn - 0.5) return true;
     }
     return false;
+}
+
+/**
+ * How far above its place the ground south of a point is drawn, up to `end`: as riseOf, from the highest the drawing of
+ * a point of that column can read (the cells around it, between their centres: heightAtPoint, waterDepthAtPoint)
+ * instead of the highest of the map. A point is drawn at its place shifted by its ground and its water, both read
+ * between the centres of the same cells with the same weights, and the shift falls as they rise (shiftOfHeight):
+ * nothing there is drawn higher than its place by more than the highest cell (its ground and its water, or the deepest
+ * water of the map) lets it. Around a lake in a hollow, a few pixels where the highest mount of the map asked for a
+ * hundred and more, each looked at one by one.
+ */
+function nearRiseOf(
+    terrain: TerrainData,
+    x: number,
+    y: number,
+    end: number,
+    deepestWater: number,
+    waterOfCell: ((column: number, row: number) => number) | undefined,
+): number {
+    const column = Math.floor(x / TERRAIN_CELL - 0.5);
+    const firstRow = Math.floor((Math.floor(y) + 1) / TERRAIN_CELL - 0.5);
+    const lastRow = Math.floor(end / TERRAIN_CELL - 0.5) + 1;
+    const over = (cellColumn: number, row: number): number =>
+        heightAt(terrain, cellColumn, row) +
+        (waterOfCell ? Math.max(0, waterOfCell(cellColumn, row)) : Math.max(0, deepestWater));
+    let highest = -Infinity;
+    for (let row = firstRow; row <= lastRow; row++)
+        highest = Math.max(highest, over(column, row), over(column + 1, row));
+    return Math.max(0, -shiftOfHeight(highest));
 }
 
 /**
