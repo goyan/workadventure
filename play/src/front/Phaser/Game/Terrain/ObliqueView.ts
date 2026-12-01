@@ -56,15 +56,20 @@ export function heightTexel(pack: 0 | 1, cell: number, columns: number): number 
     return (row * columns * 2 + pack * columns + (cell % columns)) * 4;
 }
 
-/** Writes the heights of the cells of an area in a pack of that picture: two bytes each, opaque. */
+/**
+ * Writes the heights of the cells of an area in a pack of that picture: two bytes each, opaque. Only the rows from
+ * `fromRow` to `toRow` (excluded) when given: a drawing made over several images writes its rows a few at a time.
+ */
 export function writeHeights(
     data: Uint8ClampedArray,
     pack: 0 | 1,
     heights: ArrayLike<number>,
     columns: number,
     rows: number,
+    fromRow = 0,
+    toRow = rows,
 ): void {
-    for (let cell = 0; cell < columns * rows; cell++) {
+    for (let cell = fromRow * columns; cell < toRow * columns; cell++) {
         const at = heightTexel(pack, cell, columns);
         const [high, low] = encodeHeight(heights[cell] ?? 0);
         data[at] = high;

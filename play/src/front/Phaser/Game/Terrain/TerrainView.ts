@@ -62,6 +62,7 @@ import { BasicPools } from "./BasicPools";
 import { BasicWater } from "./BasicWater";
 import type { GroundArea } from "./TexturedGround";
 import { GroundSplat } from "./GroundSplat";
+import type { GroundWeights, WaterRows, WaterValues } from "./GroundSplat";
 import { BreakingFoam, closedSidesOf, FOAM_VISITS_PER_FRAME } from "./BreakingFoam";
 import type { ClosedSide } from "./BreakingFoam";
 import { windHeading } from "./Whitecaps";
@@ -97,6 +98,11 @@ const BASIC_WATER_DEPTH = TERRAIN_DEPTH + 0.005;
 const DEEP_WATER_DEPTH = TERRAIN_DEPTH + 0.02;
 /** What rises over the water of the relief and of its painted pools (the steam of a heated one): over all of it. */
 export const OVER_WATER_DEPTH = TERRAIN_DEPTH + 0.05;
+/**
+ * The time a drawing of the ground and the water may take in an image (ms): a drawing of the whole map seen from far
+ * is made over several images, rows after rows, and shown once done (GroundSplat.draw).
+ */
+const DRAWING_BUDGET_MS = 2;
 /** Each image of the twinkling water lasts this long (ms): the scene is drawn again for the next one. */
 const RIPPLE_MS = 170;
 /** The surface of the water drawn by its shader moves smoothly: the scene is drawn again this often for it. */
@@ -251,9 +257,13 @@ export class TerrainView {
         this.quality = quality;
     });
     private seaBytes = new Uint8Array(0);
-    /** The cells the water was last drawn over: the fetch is told again over them when it is made anew. */
+    /** The cells of the last drawing shown: a drawing over cells it did not cover is made at once (see draw). */
     private drawnCanvas: { x: number; y: number; columns: number; rows: number } | undefined;
-    /** The current of the water over the canvas, two a cell (see currentOver). */
+    /** The cells of the drawing under way (GroundSplat.draw): drawnCanvas once it is shown. */
+    private drawingCanvas: { x: number; y: number; columns: number; rows: number } | undefined;
+    /** How many times the fetch of the wind was made anew: the water is drawn again with it. */
+    private fetchChanges = 0;
+    /** The current of the water over the canvas, two a cell (see waterRows). */
     private current = new Float32Array(0);
     private shore = new Uint8Array(0);
 
@@ -330,9 +340,12 @@ export class TerrainView {
         ) {
             // The pools placed as images get their image back while the blocks of the relief draw the ground.
             if (this.hiddenPools.size > 0 && this.hidden?.() === true) this.readImagePools();
+            this.splat?.cancelDrawing();
             if (this.visible) {
                 this.surface.hide();
                 this.hideGrounds();
+                // Shown again, the ground and the water are drawn at once: their shaders are hidden meanwhile.
+                this.drawnCanvas = undefined;
                 this.visible = false;
                 this.lastKey = undefined;
                 this.drawn = undefined;
@@ -348,8 +361,13 @@ export class TerrainView {
         this.readImagePools();
         // Seen in 3/4 by the shaders, or flat.
         const oblique = this.canProject() && this.oblique?.() === true;
+        // The shaders project the relief in 3/4 once a drawing made for it is shown, with its heights.
         this.isOblique = oblique;
-        this.splat?.setOblique(oblique);
+        // A drawing under way is carried on first, within the time of the image; a new one waits for it to be done.
+        if (this.splat?.isDrawing()) {
+            if (this.splat.work(this.drawingTime())) this.drawingShown();
+            return;
+        }
         // The foam left behind a wave fades: drawn again five times a second while any is left.
         const foamKey = this.breaking.active(now) ? Math.floor(now / 200) : 0;
         // The relief seen in 3/4 (flat under what is built): drawn again when a floor is laid or taken away.
@@ -358,7 +376,7 @@ export class TerrainView {
             this.seenDrawn = seen;
             this.seenChanges++;
         }
-        const key = `${foamKey}:${this.water.drawKey(now)}:${this.seeThrough}:${this.meadow?.version() ?? 0}:${this.season?.() ?? ""}:${this.imagePools.signature}:${this.poolSettingsVersion()}:${meadowHoldsSnow()}:${this.ownSnow()}:${oblique}:${this.snowEverywhere?.() === true}:${this.seenChanges}`;
+        const key = `${foamKey}:${this.water.drawKey(now)}:${this.seeThrough}:${this.meadow?.version() ?? 0}:${this.season?.() ?? ""}:${this.imagePools.signature}:${this.poolSettingsVersion()}:${meadowHoldsSnow()}:${this.ownSnow()}:${oblique}:${this.snowEverywhere?.() === true}:${this.seenChanges}:${this.fetchChanges}`;
         // What was drawn reaches beyond the screen: while a scroll stays inside it, the same part of the map is
         // drawn again (the water alone changed), so the relief read for it is kept. Reading the relief again at
         // every drawing made the game stutter whenever the avatar walked.
@@ -433,7 +451,12 @@ export class TerrainView {
         if (!this.splat) return;
         const shown = isEffectShown("waterFlow");
         const version = this.water.version();
-        if (!shown) {
+        // The foam and the fetch a drawing under way reads, row by row, are kept as they are until it is done: each
+        // row shows the same waves (their work waits a few images).
+        const drawing = this.splat.isDrawing();
+        if (drawing) {
+            // Nothing changes for them meanwhile.
+        } else if (!shown) {
             if (this.breakingVersion !== -1) this.breaking.clear();
             this.breakingVersion = -1;
         } else if (version !== this.breakingVersion) {
@@ -442,7 +465,7 @@ export class TerrainView {
             // image for a tenth of a second at each state on a large map.
             this.breaking.begin(this.water.settled(), this.water.relief(), now, this.closedSides());
         }
-        if (shown) this.breaking.advance(FOAM_VISITS_PER_FRAME, now);
+        if (shown && !drawing) this.breaking.advance(FOAM_VISITS_PER_FRAME, now);
         const drawn = shown && this.splat.drawsSea() && this.quality !== GraphicsQuality.Low;
         // Under a hurricane the waves are drawn for its strongest wind, each point raising them to its own wind.
         const hurricane = drawn ? this.seaHurricane?.() : undefined;
@@ -456,12 +479,11 @@ export class TerrainView {
         }
         // The hurricane over the sea, where it is now (its eye moves at each image).
         if (this.sea && (hurricane || this.sea.hurricane)) this.sea = { ...this.sea, hurricane };
-        // The fetch of that wind over the water: the shader is told it when the water is drawn.
-        if (this.sea) {
+        // The fetch of that wind over the water, a ray at each image; once it is all made, the water is drawn again
+        // with it (not the ground, kept while it does not change).
+        if (this.sea && !drawing) {
             this.seaFetch.update(this.water.settled(), version, this.sea.heading, now);
-            // A ray of the fetch at each image; once it is all made, only the fetch the shader reads is told again,
-            // over what is drawn: no redrawing of the ground.
-            if (this.seaFetch.advance() && this.drawnCanvas) this.splat.setFetch(this.fetchOver(this.drawnCanvas));
+            if (this.seaFetch.advance()) this.fetchChanges++;
         }
         // The foam the crests leave, around the view, on the clock of the shaders; coarser in Medium graphics.
         const view = this.scene.cameras.main.worldView;
@@ -471,37 +493,6 @@ export class TerrainView {
             { x: view.x, y: view.y, width: view.width, height: view.height },
             this.quality === GraphicsQuality.Medium,
         );
-    }
-
-    /** The fetch of the wind over the cells of a canvas, for the shader; undefined without a wind sea. */
-    private fetchOver(canvas: { x: number; y: number; columns: number; rows: number }): Uint8Array | undefined {
-        if (!this.sea) return undefined;
-        const size = canvas.columns * canvas.rows;
-        if (this.seaBytes.length !== size) this.seaBytes = new Uint8Array(size);
-        return this.seaFetch.over(
-            canvas.x / TERRAIN_CELL,
-            canvas.y / TERRAIN_CELL,
-            canvas.columns,
-            canvas.rows,
-            this.seaBytes,
-        );
-    }
-
-    private exactDepthsOver(
-        canvas: { x: number; y: number; columns: number; rows: number },
-        now: number,
-    ): Float32Array {
-        const size = canvas.columns * canvas.rows;
-        if (this.exactDepths.length !== size) this.exactDepths = new Float32Array(size);
-        this.water.depthsOver(
-            canvas.x / TERRAIN_CELL,
-            canvas.y / TERRAIN_CELL,
-            canvas.columns,
-            canvas.rows,
-            now,
-            this.exactDepths,
-        );
-        return this.exactDepths;
     }
 
     private draw(view: WeatherView, now: number): void {
@@ -516,6 +507,8 @@ export class TerrainView {
             this.shore = new Uint8Array(size);
         }
         const { everywhere, wet, shore } = this;
+        // The weights of the ground for the shaders, when the ground is painted again (drawn with the water after).
+        let groundWeights: GroundWeights | undefined;
         // The ground changes seldom, the water five times a second while it moves: the ground is painted once for a
         // relief, a meadow and a canvas, then laid back under the water.
         const kept = this.painted;
@@ -527,12 +520,14 @@ export class TerrainView {
             // Turned to 3/4: the shaders are to be told the heights.
             kept.oblique !== this.isOblique ||
             kept.seen !== this.seenDrawn ||
-            !this.surface.restore?.(kept.snapshot)
+            !this.surface.restore?.(kept.snapshot) ||
+            // A ground let go half drawn, or not drawn yet for an area of this size (GroundSplat.needsGround).
+            this.splat?.needsGround(areaOf(canvas)) === true
         ) {
             // The soils first: the shades of the relief and the water are drawn over them.
             if (this.splat) {
                 const imageCells = imagePoolCells(this.imagePools.pools, areaOf(canvas));
-                this.splat.setGround(areaOf(canvas), {
+                groundWeights = {
                     soils: relief.soils,
                     grass: meadow?.grass,
                     snow: thickestSnow(relief.dug ? snowOf(relief.snow) : undefined, snowOf(meadow?.snow)),
@@ -549,7 +544,7 @@ export class TerrainView {
                     outdoor: relief.outdoor,
                     poolStyles: relief.poolStyles,
                     imagePools: imageCells,
-                });
+                };
                 this.ladders?.draw(
                     areaOf(canvas),
                     topEdgesOf(
@@ -648,6 +643,23 @@ export class TerrainView {
                   }
                 : undefined;
         }
+        if (this.splat) {
+            // The ground (when painted again) and the water, drawn over the next images and shown once done.
+            this.splat.draw(areaOf(canvas), groundWeights, this.waterRows(canvas, now), this.isOblique);
+            const shown = this.drawnCanvas;
+            this.drawingCanvas = { x: canvas.x, y: canvas.y, columns: canvas.columns, rows: canvas.rows };
+            // The first drawing, and one over a part of the map the last one did not cover (the view zoomed out or went
+            // further), are made at once: until done, nothing would be drawn there.
+            const atOnce =
+                !shown ||
+                canvas.x < shown.x ||
+                canvas.y < shown.y ||
+                canvas.x + canvas.columns * TERRAIN_CELL > shown.x + shown.columns * TERRAIN_CELL ||
+                canvas.y + canvas.rows * TERRAIN_CELL > shown.y + shown.rows * TERRAIN_CELL;
+            if (this.splat.work(atOnce ? () => true : this.drawingTime())) this.drawingShown();
+            this.surface.end();
+            return;
+        }
         // Water lies in the hollows, and on flat ground where they overflow or where a source pours.
         const anyWater = this.water.levelsOver(
             canvas.x / TERRAIN_CELL,
@@ -657,56 +669,7 @@ export class TerrainView {
             now,
             wet,
         );
-        if (this.splat) {
-            let depths: Float32Array | undefined;
-            if (this.isOblique) {
-                // The surface of the water where it really is, however deep: seen in 3/4, it is drawn at its height.
-                if (this.depths.length !== size) this.depths = new Float32Array(size);
-                depths = this.depths;
-                this.water.depthsOver(
-                    canvas.x / TERRAIN_CELL,
-                    canvas.y / TERRAIN_CELL,
-                    canvas.columns,
-                    canvas.rows,
-                    now,
-                    depths,
-                );
-                // Over what is built the water is drawn at its place, like its ground.
-                const seen = this.seen;
-                if (seen) {
-                    depthsSeen(
-                        depths,
-                        (x, y) => seen.isFlatAt(x, y),
-                        canvas.x / TERRAIN_CELL,
-                        canvas.y / TERRAIN_CELL,
-                        canvas.columns,
-                        canvas.rows,
-                    );
-                }
-            }
-            const foamy = anyWater && this.breaking.active(now);
-            if (foamy) {
-                const cellX = canvas.x / TERRAIN_CELL;
-                const cellY = canvas.y / TERRAIN_CELL;
-                for (let row = 0; row < canvas.rows; row++) {
-                    for (let column = 0; column < canvas.columns; column++) {
-                        this.foam[row * canvas.columns + column] = Math.round(
-                            255 * this.breaking.foamAt(cellX + column, cellY + row, now),
-                        );
-                    }
-                }
-            }
-            this.splat.setWater(
-                anyWater ? wet : undefined,
-                this.seeThrough ? SEE_THROUGH : 1,
-                foamy ? this.foam : undefined,
-                anyWater ? this.currentOver(canvas, wet) : undefined,
-                depths,
-                anyWater ? this.fetchOver(canvas) : undefined,
-                anyWater ? this.exactDepthsOver(canvas, now) : undefined,
-            );
-            this.drawnCanvas = { x: canvas.x, y: canvas.y, columns: canvas.columns, rows: canvas.rows };
-        } else if (this.grounds) {
+        if (this.grounds) {
             this.layWater(this.grounds, canvas, anyWater ? wet : undefined);
         } else if (anyWater) {
             for (let index = 0; index < size; index++) shore[index] = wet[index] > 0 && wet[index] < SHORE_PX ? 1 : 0;
@@ -732,32 +695,88 @@ export class TerrainView {
         this.surface.end();
     }
 
+    /** Whether there is time left in this image for the drawing under way (DRAWING_BUDGET_MS from now). */
+    private drawingTime(): () => boolean {
+        const until = performance.now() + DRAWING_BUDGET_MS;
+        return () => performance.now() < until;
+    }
+
+    /** The drawing under way is done and shown. */
+    private drawingShown(): void {
+        this.drawnCanvas = this.drawingCanvas;
+        this.scene.markDirty();
+    }
+
     /**
-     * The current of the water over a canvas, as the server tells it (cells a second, east then south, two a cell), on
-     * the wet cells only: the water shader slides the ripples of a running film with it. Undefined without a current
-     * told (a water without inertia).
+     * The water over a canvas, as the water shader is told it (GroundSplat.setWater), row by row: the water as it is
+     * now (TerrainWater.frame), however long the drawing takes; the foam of the waves at this time. Each row is worked
+     * out as a drawing of the whole canvas at once worked it out.
      */
-    private currentOver(canvas: BlockCanvasArea, wet: Uint8Array): Float32Array | undefined {
-        const size = canvas.columns * canvas.rows;
+    private waterRows(canvas: BlockCanvasArea, now: number): WaterRows {
+        const { columns } = canvas;
+        const size = columns * canvas.rows;
+        if (this.wet.length !== size) this.wet = new Uint8Array(size);
+        if (this.foam.length !== size) this.foam = new Uint8Array(size);
         if (this.current.length !== size * 2) this.current = new Float32Array(size * 2);
-        const current = this.current;
-        current.fill(0);
-        let any = false;
-        for (let row = 0; row < canvas.rows; row++) {
-            for (let column = 0; column < canvas.columns; column++) {
-                const index = row * canvas.columns + column;
-                if (wet[index] === 0) continue;
-                const speed = this.water.speedAt(
-                    canvas.x + (column + 0.5) * TERRAIN_CELL,
-                    canvas.y + (row + 0.5) * TERRAIN_CELL,
-                );
-                if (!speed) return undefined;
-                current[index * 2] = speed.x;
-                current[index * 2 + 1] = speed.y;
-                if (speed.x !== 0 || speed.y !== 0) any = true;
-            }
-        }
-        return any ? current : undefined;
+        if (this.depths.length !== size) this.depths = new Float32Array(size);
+        if (this.exactDepths.length !== size) this.exactDepths = new Float32Array(size);
+        if (this.seaBytes.length !== size) this.seaBytes = new Uint8Array(size);
+        const { wet, foam, current, depths, exactDepths: exact, seaBytes: fetch } = this;
+        const frame = this.water.frame(now);
+        const cellX = canvas.x / TERRAIN_CELL;
+        const cellY = canvas.y / TERRAIN_CELL;
+        const foamy = this.breaking.active(now);
+        // The server tells the speeds of the water with each state, or none (a water without inertia).
+        const flowing = frame.speedAt(canvas.x, canvas.y) !== undefined;
+        const oblique = this.isOblique;
+        const seen = this.seen;
+        const sea = this.sea !== undefined;
+        const values: WaterValues = {
+            wet,
+            foam: foamy ? foam : undefined,
+            flow: flowing ? current : undefined,
+            depths: oblique ? depths : undefined,
+            fetch: sea ? fetch : undefined,
+            exact,
+        };
+        return {
+            strength: this.seeThrough ? SEE_THROUGH : 1,
+            rows: (fromRow, toRow) => {
+                const rows = toRow - fromRow;
+                const first = fromRow * columns;
+                const end = toRow * columns;
+                // Water lies in the hollows, and on flat ground where they overflow or where a source pours.
+                frame.levelsOver(cellX, cellY + fromRow, columns, rows, wet.subarray(first, end));
+                if (oblique) {
+                    // The surface of the water where it really is, however deep: seen in 3/4, at its height.
+                    const shown = depths.subarray(first, end);
+                    frame.depthsOver(cellX, cellY + fromRow, columns, rows, shown);
+                    // Over what is built the water is drawn at its place, like its ground.
+                    if (seen) depthsSeen(shown, (x, y) => seen.isFlatAt(x, y), cellX, cellY + fromRow, columns, rows);
+                }
+                for (let row = fromRow; row < toRow; row++) {
+                    for (let column = 0; column < columns; column++) {
+                        const index = row * columns + column;
+                        if (foamy)
+                            foam[index] = Math.round(255 * this.breaking.foamAt(cellX + column, cellY + row, now));
+                        if (!flowing) continue;
+                        // The current of the water, as the server tells it (cells a second, east then south): on the wet cells only.
+                        const speed =
+                            wet[index] === 0
+                                ? undefined
+                                : frame.speedAt(
+                                      canvas.x + (column + 0.5) * TERRAIN_CELL,
+                                      canvas.y + (row + 0.5) * TERRAIN_CELL,
+                                  );
+                        current[index * 2] = speed?.x ?? 0;
+                        current[index * 2 + 1] = speed?.y ?? 0;
+                    }
+                }
+                if (sea) this.seaFetch.over(cellX, cellY + fromRow, columns, rows, fetch.subarray(first, end));
+                frame.depthsOver(cellX, cellY + fromRow, columns, rows, exact.subarray(first, end));
+                return values;
+            },
+        };
     }
 
     /**

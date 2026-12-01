@@ -271,4 +271,47 @@ describe("the basins of the pools, for the water", () => {
         expect(heightAt(water.basin(), 5, 5)).toBe(-20);
         expect(heightAt(water.basin(), 6, 5)).toBe(0);
     });
+
+    describe("frame", () => {
+        it("keeps the water as it is at its time while the next states come", () => {
+            const water = new TerrainWater();
+            water.setTerrain(pit);
+            water.receive(full(1, { "0,0": 20 }), 0);
+            water.receive(change(2, { "0,0": 20 }, { "0,0": 4, "1,0": 12 }), 1000);
+            // Half way through the glide to the second state.
+            const now = 1500;
+            const levels = new Uint8Array(12);
+            const frame = water.frame(now);
+            water.levelsOver(-1, -1, 4, 3, now, levels);
+            const depths = new Float32Array(12);
+            water.depthsOver(-1, -1, 4, 3, now, depths);
+            const speed = water.speedAt(8, 8);
+            // A third state, and time going on: what the frame gives does not move.
+            water.receive(change(3, { "0,0": 4, "1,0": 12 }, { "0,0": 30, "1,0": 0 }), 1600);
+            const kept = new Uint8Array(12);
+            expect(frame.levelsOver(-1, -1, 4, 3, kept)).toBe(true);
+            expect(kept).toEqual(levels);
+            const keptDepths = new Float32Array(12);
+            frame.depthsOver(-1, -1, 4, 3, keptDepths);
+            expect(keptDepths).toEqual(depths);
+            expect(frame.speedAt(8, 8)).toEqual(speed);
+            // The water itself has moved on.
+            const after = new Uint8Array(12);
+            water.levelsOver(-1, -1, 4, 3, 2600, after);
+            expect(after).not.toEqual(levels);
+        });
+
+        it("gives a part of an area as the whole area gives it, row by row", () => {
+            const water = new TerrainWater();
+            water.setTerrain(pit);
+            water.receive(full(1, { "0,0": 20, "1,1": 3, "2,0": 7 }), 0);
+            const frame = water.frame(0);
+            const whole = new Uint8Array(12);
+            frame.levelsOver(-1, -1, 4, 3, whole);
+            const rows = new Uint8Array(12);
+            frame.levelsOver(-1, -1, 4, 2, rows.subarray(0, 8));
+            frame.levelsOver(-1, 1, 4, 1, rows.subarray(8, 12));
+            expect(rows).toEqual(whole);
+        });
+    });
 });
