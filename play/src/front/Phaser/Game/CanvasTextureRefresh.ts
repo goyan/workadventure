@@ -55,7 +55,6 @@ export function refreshCanvasTexture(texture: RefreshableTexture): void {
  * the upload. False when there is no WebGL texture to set it on (the canvas renderer): the caller falls back.
  */
 function setFilterInPlace(renderer: object | undefined, target: GpuTexture | null | undefined, mode: number): boolean {
-    // A WebGL renderer whose context was lost has no context to set the filter with.
     if (!isFilterRenderer(renderer) || !renderer.gl || !target) return false;
     const { gl, glTextureUnits: units } = renderer;
     const filter = mode === LINEAR_MODE ? gl.LINEAR : gl.NEAREST;

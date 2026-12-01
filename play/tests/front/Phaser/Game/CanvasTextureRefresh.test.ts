@@ -15,20 +15,16 @@ function texture(asked: number, webgl = true) {
     const glTexture = { minFilter: GL_NEAREST, magFilter: GL_NEAREST };
     const other = { minFilter: GL_NEAREST, magFilter: GL_NEAREST };
     const bound: (typeof glTexture | null)[] = [other];
-    const parameters: number[] = [];
+    const parameters: [number, number][] = [];
+    const bindings: (typeof glTexture | null)[] = [];
     const gl = {
         LINEAR: GL_LINEAR,
         NEAREST: GL_NEAREST,
         TEXTURE_2D: 3553,
         TEXTURE_MIN_FILTER: 10241,
         TEXTURE_MAG_FILTER: 10240,
-        texParameteri(_target: number, _name: number, value: number) {
-            parameters.push(value);
-            const current = bound[0];
-            if (current) {
-                current.minFilter = value;
-                current.magFilter = value;
-            }
+        texParameteri(_target: number, name: number, value: number) {
+            parameters.push([name, value]);
         },
     };
     const renderer = {
@@ -36,6 +32,7 @@ function texture(asked: number, webgl = true) {
         glTextureUnits: {
             units: bound,
             bind(target: typeof glTexture | null, unit: number) {
+                bindings.push(target);
                 bound[unit] = target;
             },
         },
@@ -47,6 +44,7 @@ function texture(asked: number, webgl = true) {
         other,
         bound,
         parameters,
+        bindings,
         counts,
         source: [source],
         setFilter(mode: number) {
@@ -67,9 +65,14 @@ function texture(asked: number, webgl = true) {
 }
 
 describe("a canvas texture drawn again", () => {
-    it("keeps the smoothing it asked for", () => {
+    it("keeps the smoothing it asked for, set on the texture of the graphics card", () => {
         const smooth = texture(LINEAR);
         refreshCanvasTexture(smooth);
+        expect(smooth.bindings[0]).toBe(smooth.glTexture);
+        expect(smooth.parameters).toEqual([
+            [10241, GL_LINEAR],
+            [10240, GL_LINEAR],
+        ]);
         expect(smooth.glTexture.minFilter).toBe(GL_LINEAR);
         expect(smooth.glTexture.magFilter).toBe(GL_LINEAR);
     });

@@ -118,6 +118,16 @@ describe("roomAmbience with the surfaces kept from one image to the next", () =>
         }
     });
 
+    it("reads back the surface of a shape it already clipped in that room", () => {
+        const kept = new ClippedAreas();
+        const shape = square(0, 0, 20);
+        expect(kept.of(shape, rooms[0])).toBeCloseTo(400);
+        // Shapes are never changed in place: changed here, it shows that the surface is read back, not clipped again.
+        shape[2] = { x: 40, y: 40 };
+        expect(kept.of(shape, rooms[0])).toBeCloseTo(400);
+        expect(clippedArea(shape, rooms[0])).not.toBeCloseTo(400);
+    });
+
     it("clips again a light given a new shape", () => {
         const kept = new ClippedAreas();
         expect(kept.of(square(0, 0, 20), rooms[0])).toBeCloseTo(400);
