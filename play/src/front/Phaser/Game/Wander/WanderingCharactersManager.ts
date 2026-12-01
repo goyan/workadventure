@@ -28,7 +28,7 @@ import type { WanderRectangle } from "./WanderCollisions";
 import { drinkStance } from "./WanderDrink";
 import { RADIUS_TILES, WanderSchedule } from "./WanderSchedule";
 import type { Point, Shore, WanderDirection, WanderMap, WanderPose } from "./WanderSchedule";
-import { blockWetTiles, changedTiles, shoresOf, wetTilesOf } from "./WanderWater";
+import { blockWetTiles, changedTiles, shoresByTile, sortedShores, updateShores, wetTilesOf } from "./WanderWater";
 import { wanderFloorsOf } from "./WanderFloors";
 import type { WanderFloors } from "./WanderFloors";
 import { fearedPoint, fleeTarget, isBrave, straightRunIsClear } from "./WanderFear";
@@ -148,6 +148,16 @@ export class WanderingCharactersManager {
     private wet: WetTiles | undefined;
     private waterVersion: number | undefined;
     private shores: Shore[] = [];
+    // The same shores by tile, updated only where the water changed while the rest of the map stays as it is.
+    private shoresAt = new Map<number, Shore>();
+    // The objects of the map as last read (where each is, what it is, on which floor): their solid rectangles and the
+    // walls of the map layer are read again only when one of them was added, moved, changed or removed.
+    private entitiesSeen = new Map<
+        string,
+        { entity: Entity; x: number; y: number; prefab: unknown; elevation: number }
+    >();
+    private entitySolids: WanderRectangle[] | undefined;
+    private entityWalls: TileBarriers | undefined;
     private drinkIntervalMs: number = DEFAULT_LIFE_SETTINGS.drinkInterval * 1000;
     private lastUpdateMs = 0;
     // The raised floors of the map as the avatars walk them (see FloorSpike), and what the characters walk of them.
@@ -519,6 +529,12 @@ export class WanderingCharactersManager {
     private refreshMap(): void {
         const gameMapFrontWrapper = this.scene.getGameMapFrontWrapper();
         const floorsChanged = this.refreshFloors();
+        // The solids and the walls of the objects: read from every object (several milliseconds on a large map, twice a
+        // second), only when an object changed.
+        if (this.readEntitiesChanged() || !this.entitySolids || !this.entityWalls) {
+            this.entitySolids = WanderingCharactersManager.solidRectanglesOf(this.scene);
+            this.entityWalls = gameMapFrontWrapper.getWallBarriers();
+        }
         const dryGrid = blockRectangles(
             gameMapFrontWrapper.getSharedCollisionGrid(),
             this.collisionRectangles(),
@@ -526,7 +542,7 @@ export class WanderingCharactersManager {
         );
         // Locking an area closes it to the characters too (checked on every reconcile, twice a second).
         const lockedAreas = (gameMapFrontWrapper.areasManager?.getLockedAreas() ?? []).map((entry) => entry.area);
-        const barriers = withAreaBorders(gameMapFrontWrapper.getWallBarriers(), lockedAreas, this.tileDimensions);
+        const barriers = withAreaBorders(this.entityWalls, lockedAreas, this.tileDimensions);
         const wetChanges = this.refreshWater(dryGrid);
         const drinkIntervalMs =
             (this.scene.getGameMap().getWamFile()?.getWam().settings?.life?.drinkInterval ??
@@ -549,14 +565,18 @@ export class WanderingCharactersManager {
         const wet = this.wet;
         const grid = wet ? blockWetTiles(dryGrid, wet, PathTileType.Collider) : dryGrid;
         this.collisionGrid = grid;
-        this.shores = wet?.any
-            ? shoresOf(
-                  wet,
-                  this.tileDimensions.width,
-                  (tile) => this.isWalkable(tile),
-                  (from, to) => barriers.blocksMove(from, to),
-              )
-            : [];
+        const isFree = (tile: Point): boolean => this.isWalkable(tile);
+        const isWalled = (from: Point, to: Point): boolean => barriers.blocksMove(from, to);
+        if (!wet?.any) {
+            this.shoresAt = new Map();
+        } else if (mapChanged) {
+            this.shoresAt = shoresByTile(wet, this.tileDimensions.width, isFree, isWalled);
+        } else {
+            // Only the water changed: the shores beside the tiles that became wet or dry are found again (shoresOf
+            // over the whole map took several milliseconds at each state of a flowing water).
+            updateShores(this.shoresAt, wet, wetChanges, this.tileDimensions.width, isFree, isWalled);
+        }
+        this.shores = sortedShores(this.shoresAt);
         this.pathfindingManager.setCollisionGrid(grid);
         this.pathfindingManager.setBarriers(barriers);
         if (first) {
@@ -687,7 +707,8 @@ export class WanderingCharactersManager {
      * walls between tiles (getWallBarriers).
      */
     private collisionRectangles(): WanderRectangle[] {
-        const rectangles = WanderingCharactersManager.collisionRectanglesOf(this.scene);
+        // The water of the pools may come and go (a painted pool filled or emptied, frozen): read at each time.
+        const rectangles: WanderRectangle[] = [...getWaterRectangles(this.scene), ...(this.entitySolids ?? [])];
         // A stair standing on the ground fills its tiles: it is walked up from its foot, by the floors (WanderFloors).
         for (const stair of this.floorModel?.getStairs() ?? []) {
             if (stair.base === 0) rectangles.push(stair.ground);
@@ -695,9 +716,37 @@ export class WanderingCharactersManager {
         return rectangles;
     }
 
-    /** The thin collisions of objects and water, which animals never enter. */
-    public static collisionRectanglesOf(scene: GameScene): WanderRectangle[] {
-        const rectangles: WanderRectangle[] = [...getWaterRectangles(scene)];
+    /**
+     * Whether an object of the map was added, moved, changed (another prefab, another floor) or removed since the
+     * last time: what the characters read of the objects is read again then only.
+     */
+    private readEntitiesChanged(): boolean {
+        const entities = this.scene.getGameMapFrontWrapper().getEntitiesManager().getEntities();
+        let changed = entities.size !== this.entitiesSeen.size;
+        for (const [entityId, entity] of entities) {
+            if (changed) break;
+            const seen = this.entitiesSeen.get(entityId);
+            changed =
+                seen === undefined ||
+                seen.entity !== entity ||
+                seen.x !== entity.x ||
+                seen.y !== entity.y ||
+                seen.prefab !== entity.getPrefab() ||
+                seen.elevation !== entity.getElevation();
+        }
+        if (!changed) return false;
+        this.entitiesSeen = new Map(
+            Array.from(entities, ([entityId, entity]) => [
+                entityId,
+                { entity, x: entity.x, y: entity.y, prefab: entity.getPrefab(), elevation: entity.getElevation() },
+            ]),
+        );
+        return true;
+    }
+
+    /** The thin collisions of the objects standing on the ground (the same rectangles as the players). */
+    private static solidRectanglesOf(scene: GameScene): WanderRectangle[] {
+        const rectangles: WanderRectangle[] = [];
         const gameMapFrontWrapper = scene.getGameMapFrontWrapper();
         const cellSize = gameMapFrontWrapper.getTileDimensions().width;
         for (const entity of gameMapFrontWrapper.getEntitiesManager().getEntities().values()) {

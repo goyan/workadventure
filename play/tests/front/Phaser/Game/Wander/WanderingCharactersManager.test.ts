@@ -142,14 +142,17 @@ function makeScene(
         visible: true,
         active: true,
         texture: { key: "duck-entity.png" },
-        getPrefab: () => ({
+        // The same prefab at each call, as an entity keeps it (Entity.getPrefab) until it is given another one.
+        prefab: {
             collectionName: "Animaux",
             id: "Animaux:duck:Default:Down",
             imagePath: "duck-entity.png",
             tags: [],
             wander: { sheetPath: SHEET },
-        }),
-        getElevation: () => duckElevation,
+        } as Record<string, unknown>,
+        getPrefab: () => entity.prefab,
+        elevation: duckElevation,
+        getElevation: () => entity.elevation,
         getEntityData: () => ({ properties }),
         setVisible: (visible: boolean) => {
             entity.visible = visible;
@@ -166,6 +169,9 @@ function makeScene(
     // The tiles of the map on fire ("x,y"): every walking animal runs from them.
     const burning = new Set<string>();
     const fire = lifeFireOf({ fireAt: (x, y) => (burning.has(`${x},${y}`) ? 1 : 0) });
+    // Other objects of the map, and how many times the walls of the map layer were read from the objects.
+    const others = new Map<string, unknown>();
+    const wallReads = { count: 0 };
     let reconcile: () => void = () => {};
     let update: () => void = () => {};
     let loadError: (file: { key: string }) => void = () => {};
@@ -174,8 +180,13 @@ function makeScene(
         getGameMapFrontWrapper: () => ({
             getTileDimensions: () => ({ width: 32, height: 32 }),
             getSharedCollisionGrid: () => Array.from({ length: 10 }, () => Array.from({ length: 10 }, () => 0)),
-            getEntitiesManager: () => ({ getEntities: () => new Map(withDuck ? [["duck", entity]] : []) }),
-            getWallBarriers: () => ({ equals: () => true, blocksMove: () => false }),
+            getEntitiesManager: () => ({
+                getEntities: () => new Map([...(withDuck ? [["duck", entity] as const] : []), ...others]),
+            }),
+            getWallBarriers: () => {
+                wallReads.count++;
+                return { equals: () => true, blocksMove: () => false };
+            },
         }),
         avatarFeetOnGround: () => avatars,
         getLifeFire: () => (burning.size > 0 ? fire : undefined),
@@ -237,6 +248,8 @@ function makeScene(
             water.depths = depths;
             water.version++;
         },
+        others,
+        wallReads,
         reconcile: () => reconcile(),
         update: () => update(),
         loadError: (key: string) => loadError({ key }),
@@ -693,6 +706,81 @@ describe("WanderingCharactersManager", () => {
             scene.update();
             expect(scene.sprite.angle).toBe(0);
             expect(scene.sprite.scaleY).toBe(1);
+        });
+    });
+
+    describe("objects of the map", () => {
+        /** A table filling the tile it is put on (a declared collision of 32 x 32 px). */
+        function table(x: number, y: number) {
+            const prefab = {
+                collectionName: "Mobilier",
+                id: "Mobilier:table:Default:Down",
+                tags: [],
+                collisionRectangles: [{ x: 0, y: 0, width: 32, height: 32 }],
+            };
+            const entity = {
+                entityId: "table",
+                x,
+                y,
+                prefab: prefab as Record<string, unknown>,
+                elevation: 0,
+                getPrefab: () => entity.prefab,
+                getElevation: () => entity.elevation,
+            };
+            return entity;
+        }
+
+        it("reads the objects again only when one was added, moved, changed or removed", () => {
+            const scene = makeScene();
+            manager = scene.manager;
+            const map = manager.getWanderMap();
+            scene.reconcile();
+            scene.reconcile();
+            scene.reconcile();
+            // Read once while nothing changes, and the walk is left alone.
+            expect(scene.wallReads.count).toBe(1);
+            expect(walk.resets).toBe(0);
+
+            const placed = table(5 * 32, 5 * 32);
+            scene.others.set("table", placed);
+            scene.reconcile();
+            expect(scene.wallReads.count).toBe(2);
+            expect(map.isWalkable({ x: 5, y: 5 })).toBe(false);
+            expect(walk.resets).toBe(1);
+            scene.reconcile();
+            expect(scene.wallReads.count).toBe(2);
+
+            // Moved.
+            placed.x = 6 * 32;
+            scene.reconcile();
+            expect(scene.wallReads.count).toBe(3);
+            expect(map.isWalkable({ x: 5, y: 5 })).toBe(true);
+            expect(map.isWalkable({ x: 6, y: 5 })).toBe(false);
+            expect(walk.resets).toBe(2);
+
+            // Another prefab, without collision.
+            placed.prefab = { ...placed.prefab, collisionRectangles: [] };
+            scene.reconcile();
+            expect(scene.wallReads.count).toBe(4);
+            expect(map.isWalkable({ x: 6, y: 5 })).toBe(true);
+
+            // Its collision back, then put on a raised floor: it no longer stops who walks the ground.
+            placed.prefab = { ...placed.prefab, collisionRectangles: [{ x: 0, y: 0, width: 32, height: 32 }] };
+            scene.reconcile();
+            expect(map.isWalkable({ x: 6, y: 5 })).toBe(false);
+            placed.elevation = 52;
+            scene.reconcile();
+            expect(scene.wallReads.count).toBe(6);
+            expect(map.isWalkable({ x: 6, y: 5 })).toBe(true);
+
+            // Back on the ground, then removed.
+            placed.elevation = 0;
+            scene.reconcile();
+            expect(map.isWalkable({ x: 6, y: 5 })).toBe(false);
+            scene.others.delete("table");
+            scene.reconcile();
+            expect(scene.wallReads.count).toBe(8);
+            expect(map.isWalkable({ x: 6, y: 5 })).toBe(true);
         });
     });
 
