@@ -128,7 +128,7 @@ export default defineConfig(({ mode }) => {
             },
         },
         test: {
-            environment: "jsdom",
+            environment: (process.env.WA_VITEST_ENV || "jsdom") as "jsdom",
             globals: true,
             setupFiles: ["./tests/setup/vitest.setup.ts"],
             coverage: {
