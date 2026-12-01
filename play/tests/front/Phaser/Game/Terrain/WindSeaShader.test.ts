@@ -372,7 +372,7 @@ describe("SeaFetch: the fetch of the map, made again when it should", () => {
         expect(fetch.update(water(1), version++, EAST, version * FETCH_REFRESH_MS)).toBe(true);
     });
 
-    it("once made anew, is told to the shader alone: the ground is not drawn again", () => {
+    it("once made anew, has the water drawn again with it over several images: the ground is not drawn again", () => {
         const view = readFileSync(
             resolve(
                 dirname(fileURLToPath(import.meta.url)),
@@ -381,7 +381,9 @@ describe("SeaFetch: the fetch of the map, made again when it should", () => {
             "utf8",
         );
         expect(view).not.toMatch(/advance\(\)\)\s*this\.lastKey/);
-        expect(view).toMatch(/this\.seaFetch\.advance\(\) && this\.drawnCanvas\) this\.splat\.setFetch\(/);
+        // A drawing of the water, made a few rows at a time (GroundSplat.draw), over the ground kept as it was painted.
+        expect(view).toMatch(/this\.seaFetch\.advance\(\) && this\.drawnCanvas\) this\.fetchChanges\+\+/);
+        expect(view).toMatch(/:\$\{this\.fetchChanges\}`/);
     });
 
     it("reads the fetch of the cells of the map, nothing off the water nor on water too thin to open", () => {
