@@ -42,7 +42,10 @@ export function computeScope(files) {
         return { play, back, tests: "none" };
     }
 
-    const relevant = files.filter((file) => !matches(UNRELATED_TO_PLAY, file.path));
+    // A file moved from or to an unrelated place (src -> back, src -> docs) still touches the front.
+    const relevant = files.filter((file) =>
+        [file.path, file.previous].some((path) => path !== undefined && !matches(UNRELATED_TO_PLAY, path)),
+    );
     // A deleted or renamed module breaks its importers, which the graph of the new tree cannot see.
     const structural = relevant.some((file) => file.status === "removed" || file.status === "renamed");
     const onlyGraphSources = relevant.every(

@@ -1,15 +1,12 @@
 import { describe, expect, it } from "vitest";
-// @ts-expect-error The script is plain JavaScript without type declarations.
 import { computeScope } from "../../scripts/ci-scope.mjs";
+import type { CiScope, CiScopeFile } from "../../scripts/ci-scope.mjs";
 
-type Scope = { play: boolean; back: boolean; tests: "full" | "changed" | "none" };
-type ChangedFile = { status: string; path: string; previous?: string };
-
-function scope(...files: ChangedFile[]): Scope {
-    return computeScope(files) as Scope;
+function scope(...files: CiScopeFile[]): CiScope {
+    return computeScope(files);
 }
 
-function modified(path: string): ChangedFile {
+function modified(path: string): CiScopeFile {
     return { status: "modified", path };
 }
 
@@ -61,6 +58,16 @@ describe("ci-scope", () => {
             play: true,
             back: true,
             tests: "changed",
+        });
+    });
+
+    it("runs the whole suite when a front module is moved to the back or to the docs", () => {
+        expect(scope({ status: "renamed", path: "back/src/Old.ts", previous: "play/src/front/Old.ts" }).tests).toBe(
+            "full",
+        );
+        expect(scope({ status: "renamed", path: "docs/old.md", previous: "play/src/front/Old.ts" })).toMatchObject({
+            play: true,
+            tests: "full",
         });
     });
 
