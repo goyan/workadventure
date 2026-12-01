@@ -16,9 +16,16 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: noisolate-a, flags: "--no-isolate", env: "" }
-          - { name: noisolate-b, flags: "--no-isolate", env: "" }
-          - { name: noisolate-optimizer, flags: "--no-isolate", env: "1" }
+          - { name: "shard-1-of-4", flags: "--shard=1/4", env: "" }
+          - { name: "shard-2-of-4", flags: "--shard=2/4", env: "" }
+          - { name: "shard-3-of-4", flags: "--shard=3/4", env: "" }
+          - { name: "shard-4-of-4", flags: "--shard=4/4", env: "" }
+          - { name: "shard-1-of-6", flags: "--shard=1/6", env: "" }
+          - { name: "shard-2-of-6", flags: "--shard=2/6", env: "" }
+          - { name: "shard-3-of-6", flags: "--shard=3/6", env: "" }
+          - { name: "shard-4-of-6", flags: "--shard=4/6", env: "" }
+          - { name: "shard-5-of-6", flags: "--shard=5/6", env: "" }
+          - { name: "shard-6-of-6", flags: "--shard=6/6", env: "" }
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
