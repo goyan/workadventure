@@ -1,6 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { agreedTiming, LyricsService } from "../../src/pusher/services/LyricsService";
 
+// The pause between two requests to LRCLIB (750 ms) is real time: a test that makes several would wait seconds.
+vi.mock("node:timers/promises", () => ({ setTimeout: () => Promise.resolve() }));
+
 const track = { title: "Test song", artist: "Test artist", album: "Test album", durationMs: 200_000 };
 const lyrics = { plainLyrics: "First\nSecond", syncedLyrics: "[00:01.00]First\n[00:02.00]Second", instrumental: false };
 
