@@ -114,7 +114,16 @@ describe("packRailings", () => {
 
     it("gives up when a drawing is wider than the texture, or the texture would be too high", () => {
         expect(packRailings([{ width: 120, height: 10 }], 100)).toBeUndefined();
-        expect(packRailings([{ width: 60, height: 50 }, { width: 60, height: 50 }], 100, 80)).toBeUndefined();
+        expect(
+            packRailings(
+                [
+                    { width: 60, height: 50 },
+                    { width: 60, height: 50 },
+                ],
+                100,
+                80,
+            ),
+        ).toBeUndefined();
     });
 });
 

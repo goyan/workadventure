@@ -60,10 +60,7 @@ export function packRailings(
 }
 
 /** The railings to draw, by floor and by line of the screen, with the rectangle of the map each group covers. */
-export function railingGroups(
-    edges: readonly RailingEdge[],
-    floorOf: (edge: RailingEdge) => string,
-): RailingGroup[] {
+export function railingGroups(edges: readonly RailingEdge[], floorOf: (edge: RailingEdge) => string): RailingGroup[] {
     const groups = new Map<string, RailingGroup>();
     for (const edge of edges) {
         const depthY = railingDepthY(edge);

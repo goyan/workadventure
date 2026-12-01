@@ -6,10 +6,15 @@ interface GpuTexture {
 
 /** What setting a filter needs of the WebGL renderer: its context, and the texture units it binds textures through. */
 interface FilterRenderer {
-    gl?: Pick<WebGLRenderingContext, "LINEAR" | "NEAREST" | "TEXTURE_2D" | "TEXTURE_MIN_FILTER" | "TEXTURE_MAG_FILTER"> & {
+    gl: {
+        readonly LINEAR: number;
+        readonly NEAREST: number;
+        readonly TEXTURE_2D: number;
+        readonly TEXTURE_MIN_FILTER: number;
+        readonly TEXTURE_MAG_FILTER: number;
         texParameteri(target: number, name: number, value: number): void;
     };
-    glTextureUnits?: {
+    glTextureUnits: {
         units: readonly (GpuTexture | null)[];
         bind(texture: GpuTexture | null, unit: number): void;
     };
@@ -17,9 +22,14 @@ interface FilterRenderer {
 
 /** What refreshCanvasTexture needs of a Phaser canvas texture. */
 interface RefreshableTexture {
-    source?: readonly { scaleMode: number; glTexture?: GpuTexture | null; renderer?: FilterRenderer }[];
+    /** The renderer: the WebGL one (FilterRenderer), or the canvas one. */
+    source?: readonly { scaleMode: number; glTexture?: GpuTexture | null; renderer?: object }[];
     refresh(): unknown;
     setFilter(filterMode: number): unknown;
+}
+
+function isFilterRenderer(renderer: object | undefined): renderer is FilterRenderer {
+    return renderer !== undefined && "gl" in renderer && "glTextureUnits" in renderer;
 }
 
 /** Phaser.Textures.FilterMode.LINEAR: smooth. */
@@ -44,14 +54,10 @@ export function refreshCanvasTexture(texture: RefreshableTexture): void {
  * Sets the filter of an uploaded texture without uploading it again, as Phaser's `setTextureFilter` does apart from
  * the upload. False when there is no WebGL texture to set it on (the canvas renderer): the caller falls back.
  */
-function setFilterInPlace(
-    renderer: FilterRenderer | undefined,
-    target: GpuTexture | null | undefined,
-    mode: number,
-): boolean {
-    const gl = renderer?.gl;
-    const units = renderer?.glTextureUnits;
-    if (!gl || !units || !target) return false;
+function setFilterInPlace(renderer: object | undefined, target: GpuTexture | null | undefined, mode: number): boolean {
+    // A WebGL renderer whose context was lost has no context to set the filter with.
+    if (!isFilterRenderer(renderer) || !renderer.gl || !target) return false;
+    const { gl, glTextureUnits: units } = renderer;
     const filter = mode === LINEAR_MODE ? gl.LINEAR : gl.NEAREST;
     if (target.minFilter === filter && target.magFilter === filter) return true;
     const previous = units.units[0] ?? null;
