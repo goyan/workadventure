@@ -31,6 +31,8 @@ describe("construction floor rendering", () => {
         graphics.setDepth.mockReturnValue(graphics);
         factory.graphics.mockReturnValue(graphics);
         scene.add = factory;
+        // No texture for the railings here: they are drawn as shapes (FloorRailingsView falls back to them).
+        scene.textures = mock<Phaser.Textures.TextureManager>();
         scene.cameras = mock<Phaser.Cameras.Scene2D.CameraManager>();
         scene.cameras.main = mock<Phaser.Cameras.Scene2D.Camera>({
             worldView: new Phaser.Geom.Rectangle(0, 0, 640, 640),

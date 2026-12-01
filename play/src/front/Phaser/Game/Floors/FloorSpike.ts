@@ -323,7 +323,8 @@ export class FloorSpike {
         /** The room of the map a point of the ground is in, if any (see OutdoorGrid.roomAt). */
         private readonly roomAt: (x: number, y: number) => number | undefined = () => undefined,
     ) {
-        this.railings = new FloorRailingsView(scene);
+        // Told when the WebGL context is back, to draw the railings again (absent from the scenes of some tests).
+        this.railings = new FloorRailingsView(scene, scene.sys?.game?.renderer);
         this.label = scene.add.text(0, 0, "", { fontSize: "10px", color: "#ffffff", backgroundColor: "#000000" });
         this.label.setDepth(FLOOR_PREVIEW_DEPTH);
         this.hints = new StairHintsView(scene);
