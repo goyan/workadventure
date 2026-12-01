@@ -1,4 +1,3 @@
-// @vitest-environment jsdom
 import { describe, expect, it, vi } from "vitest";
 import * as Phaser from "phaser";
 import { cellKey, Season, withHeights, withSoils } from "@workadventure/map-editor";
