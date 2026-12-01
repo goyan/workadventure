@@ -157,11 +157,11 @@ jobs:
   # Sur une pull request qui ne touche que des modules (voir ci-scope.mjs), seuls les tests que le graphe d'imports relie
   # aux fichiers modifiés tournent (`vitest list --changed`, contre la base de la fusion), plus les tests qui lisent le
   # disque (sources, fichiers de données : le graphe ne les voit pas). Tout autre changement, et chaque push sur
-  # `infogene`, lance la suite complète, en tranches parallèles. Ni `isolate: false` (59 à 89 fichiers en échec, des
+  # `infogene`, lance la suite complète ; dans les deux cas en tranches parallèles (`--shard`). Ni `isolate: false` (59 à 89 fichiers en échec, des
   # fichiers différents à chaque exécution : les `vi.mock` fuient d'un fichier à l'autre), ni le préassemblage des
   # dépendances (−15 %) ni le cache de modules de Vitest (aucun gain : le coût est l'évaluation de Phaser par fichier).
   tests:
-    name: Tests play (${{ matrix.shard }}/${{ needs.scope.outputs.shard_count }})
+    name: Tests play
     needs: scope
     if: needs.scope.outputs.play == 'true'
     runs-on: ubuntu-latest
@@ -196,7 +196,7 @@ jobs:
           sort -u -o "$touched" "$touched"
           echo "Avec les tests qui lisent le disque : $(wc -l < "$touched")"
           { echo "### Tests touchés"; echo; echo "$(wc -l < "$touched") fichiers sur la suite complète."; } >> "$GITHUB_STEP_SUMMARY"
-          npm test -- --run $(cat "$touched")
+          npm test -- --run --passWithNoTests --shard=${{ matrix.shard }}/${{ needs.scope.outputs.shard_count }} $(cat "$touched")
 
   # Une pull request doit paraître dans « Nouveautés » (Outils → Nouveautés), dont les textes sont les sujets des
   # commits `feat|fix(front|carte): …` : au moins un de ses commits doit en être un, ou l'un d'eux doit dire qu'il n'y

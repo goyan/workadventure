@@ -6,15 +6,17 @@ import { pathToFileURL } from "node:url";
 // Usage: git diff --name-status … | node play/scripts/ci-scope.mjs      (or the GitHub files API as "status<TAB>path")
 // Prints, and appends to $GITHUB_OUTPUT: `play` (types, lint and tests of the front), `back` (types, lint and tests of
 // the back and the shared contracts), `tests` (`full`, `changed` or `none`) and `shards` (the matrix of the test job:
-// one job for the touched tests, FULL_SUITE_SHARDS parallel slices of `vitest --shard` for the whole suite).
+// parallel slices of `vitest --shard`: FULL_SUITE_SHARDS for the whole suite, TOUCHED_TESTS_SHARDS for the touched tests).
 //
 // The rule is "skip only what is known to be unrelated": a path that is not listed below runs everything. A listed
 // path never hides a dependency: the front imports `libs/` and `messages/` (never `back/` or `map-storage/`), the
 // back imports `libs/messages` and `libs/shared-utils` (never `play/`).
 
 // Measured on ubuntu-latest (2026-12-01, 825 files): the whole suite takes ~8 min in one job, ~3m50 in 4 slices and ~3m
-// in 6; slices are balanced by file, not by duration, so more of them stop paying quickly.
+// in 6; slices are balanced by file, not by duration, so more of them stop paying quickly. The touched tests of a
+// change to a central module (a hundred and more files, the slowest to import) still take ~2m30 in one job: two slices.
 export const FULL_SUITE_SHARDS = 4;
+export const TOUCHED_TESTS_SHARDS = 2;
 
 const DOCS = /^(docs\/|[^/]+\.md$|.*\.md$)/;
 const UNRELATED_TO_PLAY = [DOCS, /^back\//, /^map-storage\//];
@@ -69,7 +71,8 @@ async function main() {
 
 if (argv[1] !== undefined && import.meta.url === pathToFileURL(argv[1]).href) {
     const scope = await main();
-    const shards = scope.tests === "full" ? Array.from({ length: FULL_SUITE_SHARDS }, (_, index) => index + 1) : [1];
+    const shardCount = scope.tests === "full" ? FULL_SUITE_SHARDS : TOUCHED_TESTS_SHARDS;
+    const shards = Array.from({ length: shardCount }, (_, index) => index + 1);
     const lines = Object.entries({ ...scope, shards: JSON.stringify(shards), shard_count: shards.length }).map(
         ([key, value]) => `${key}=${value}`,
     );
