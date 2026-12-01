@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import * as Phaser from "phaser";
 import { get, readable } from "svelte/store";
 import { BALL_REPORT_MS } from "@workadventure/map-editor";

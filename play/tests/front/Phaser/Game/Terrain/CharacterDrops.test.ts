@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
 import * as Phaser from "phaser";
 import { CharacterDrops } from "../../../../../src/front/Phaser/Game/Terrain/CharacterDrops";

@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { installGameKeyFocusGuard } from "../../../src/front/Utils/GameKeyFocusGuard";
 import { isKeyFromInteractiveElement } from "../../../src/front/Utils/isKeyFromInteractiveElement";

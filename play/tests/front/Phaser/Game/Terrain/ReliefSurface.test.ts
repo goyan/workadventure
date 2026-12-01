@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { describe, expect, it, vi } from "vitest";
 import * as Phaser from "phaser";
 import { createReliefSurface } from "../../../../../src/front/Phaser/Game/Terrain/ReliefSurface";

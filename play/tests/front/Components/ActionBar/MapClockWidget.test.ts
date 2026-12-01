@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_LIFE_SETTINGS, DEFAULT_MEADOW_SETTINGS } from "@workadventure/map-editor";
 import { flushSync, mount, unmount } from "svelte";

@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
 import { OutdoorGrid } from "../../../../../src/front/Phaser/Game/Outdoor/OutdoorGrid";
 import { SkyWindowLightLayer } from "../../../../../src/front/Phaser/Game/SkyShadows/SkyWindowLightLayer";

@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
 import type { Entity } from "../../../../../src/front/Phaser/ECS/Entity";
 import type { GameScene } from "../../../../../src/front/Phaser/Game/GameScene";

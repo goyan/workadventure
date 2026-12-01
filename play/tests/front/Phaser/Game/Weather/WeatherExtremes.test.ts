@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { FIRE_CONDITION_BOUNDS } from "@workadventure/map-editor";
 import type { FireConditionsMessage } from "@workadventure/messages";
 import { describe, expect, it } from "vitest";

@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { describe, expect, it, vi } from "vitest";
 import { createSoundPreview, SOUND_PREVIEWS } from "../../../../src/front/Components/Menu/SoundPreview";
 import { JUNGLE_MAX_VOLUME, JUNGLE_SOUNDS } from "../../../../src/front/Phaser/Game/Jungle/JungleCries";

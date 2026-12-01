@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { writable } from "svelte/store";
 import type { Scene } from "phaser";

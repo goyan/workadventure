@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { cellKey, heightOfMetres, withHeights } from "@workadventure/map-editor";
 import type { TerrainData } from "@workadventure/map-editor";
 import { describe, expect, it } from "vitest";

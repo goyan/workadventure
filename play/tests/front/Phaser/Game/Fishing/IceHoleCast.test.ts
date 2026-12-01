@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { rodEquippedStore } from "../../../../../src/front/Stores/FishingStore";
 import type { GameScene } from "../../../../../src/front/Phaser/Game/GameScene";

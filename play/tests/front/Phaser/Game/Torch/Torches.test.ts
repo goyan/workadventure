@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { PositionMessage_Direction } from "@workadventure/messages";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { mockDeep } from "vitest-mock-extended";

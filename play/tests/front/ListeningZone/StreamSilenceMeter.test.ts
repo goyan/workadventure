@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { describe, expect, it, vi } from "vitest";
 import { createStreamSilenceMeter } from "../../../src/front/ListeningZone/StreamSilenceMeter";
 

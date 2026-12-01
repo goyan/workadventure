@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { beforeEach, describe, expect, it } from "vitest";
 import { localUserStore } from "../../../src/front/Connection/LocalUserStore";
 import { Swimwear, SWIMWEAR_VARIABLE, SWIMWEAR_COLOR_VARIABLE } from "../../../src/front/Phaser/Entity/Swimwear";

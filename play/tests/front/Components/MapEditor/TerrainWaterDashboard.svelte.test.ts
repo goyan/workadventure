@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { flushSync, mount, unmount } from "svelte";
 import type { DashboardRain } from "../../../../src/front/Phaser/Game/Terrain/DashboardRain";

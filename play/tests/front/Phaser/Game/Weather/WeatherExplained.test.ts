@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import {
     hoarFrost,
     RAIN_FROM_WET_BULB,

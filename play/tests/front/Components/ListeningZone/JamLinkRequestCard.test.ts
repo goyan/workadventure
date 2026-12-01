@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { flushSync, mount, unmount } from "svelte";
 import type { JamLinkRequestCard as Card } from "../../../../src/front/ListeningZone/JamLinkRequest";

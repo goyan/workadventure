@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
 import { SLOPE_PACK, texel, waterLevels, writeSlopes } from "@wa/front/Phaser/Game/Terrain/GroundSplat";
 

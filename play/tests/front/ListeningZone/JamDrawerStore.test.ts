@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { beforeEach, describe, expect, it } from "vitest";
 import { get, writable } from "svelte/store";
 import { createJamDrawer, JAM_DRAWER_STORAGE_KEY } from "../../../src/front/ListeningZone/JamDrawerStore";

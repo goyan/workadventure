@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import * as Phaser from "phaser";
 import { WamFile } from "@workadventure/map-editor";
 import type { EntityPrefab, GameMap, WAMEntityData } from "@workadventure/map-editor";

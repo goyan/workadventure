@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import * as Phaser from "phaser";
 import { describe, expect, it } from "vitest";
 import { CloudLayer, cloudEvolution } from "../../../../../src/front/Phaser/Game/Weather/CloudLayer";

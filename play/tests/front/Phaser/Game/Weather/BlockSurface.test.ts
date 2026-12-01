@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
 import { blockCanvasArea } from "../../../../../src/front/Phaser/Game/Weather/BlockSurface";
 

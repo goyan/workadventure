@@ -16,10 +16,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: env-node, flags: "", env: "node" }
-          - { name: env-happy-dom, flags: "", env: "happy-dom" }
-          - { name: pool-threads, flags: "--pool=threads", env: "" }
-          - { name: env-node-threads, flags: "--pool=threads", env: "node" }
+          - { name: node-default, flags: "", env: "" }
+          - { name: node-default-threads, flags: "--pool=threads", env: "" }
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:

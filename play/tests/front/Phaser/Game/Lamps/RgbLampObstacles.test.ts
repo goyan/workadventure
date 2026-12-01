@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
 import { litPolygon } from "../../../../../src/front/Phaser/Game/Lamps/RgbLampGeometry";
 import {

@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { get, writable } from "svelte/store";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { GameScene } from "../../../src/front/Phaser/Game/GameScene";
