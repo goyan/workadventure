@@ -44,6 +44,7 @@ function createScene() {
                         return texture;
                     },
                     render: () => texture,
+                    clear: () => texture,
                 };
                 return texture;
             },
