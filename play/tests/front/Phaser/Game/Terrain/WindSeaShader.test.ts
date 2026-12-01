@@ -382,7 +382,7 @@ describe("SeaFetch: the fetch of the map, made again when it should", () => {
         );
         expect(view).not.toMatch(/advance\(\)\)\s*this\.lastKey/);
         // A drawing of the water, made a few rows at a time (GroundSplat.draw), over the ground kept as it was painted.
-        expect(view).toMatch(/this\.seaFetch\.advance\(\) && this\.drawnCanvas\) this\.fetchChanges\+\+/);
+        expect(view).toMatch(/if \(this\.seaFetch\.advance\(\)\) this\.fetchChanges\+\+/);
         expect(view).toMatch(/:\$\{this\.fetchChanges\}`/);
     });
 

@@ -257,7 +257,7 @@ export class TerrainView {
         this.quality = quality;
     });
     private seaBytes = new Uint8Array(0);
-    /** The cells the water was last drawn over: the fetch is told again over them when it is made anew. */
+    /** The cells of the last drawing shown: a drawing over cells it did not cover is made at once (see draw). */
     private drawnCanvas: { x: number; y: number; columns: number; rows: number } | undefined;
     /** The cells of the drawing under way (GroundSplat.draw): drawnCanvas once it is shown. */
     private drawingCanvas: { x: number; y: number; columns: number; rows: number } | undefined;
@@ -344,6 +344,8 @@ export class TerrainView {
             if (this.visible) {
                 this.surface.hide();
                 this.hideGrounds();
+                // Shown again, the ground and the water are drawn at once: their shaders are hidden meanwhile.
+                this.drawnCanvas = undefined;
                 this.visible = false;
                 this.lastKey = undefined;
                 this.drawn = undefined;
@@ -359,8 +361,8 @@ export class TerrainView {
         this.readImagePools();
         // Seen in 3/4 by the shaders, or flat.
         const oblique = this.canProject() && this.oblique?.() === true;
+        // The shaders project the relief in 3/4 once a drawing made for it is shown, with its heights.
         this.isOblique = oblique;
-        this.splat?.setOblique(oblique);
         // A drawing under way is carried on first, within the time of the image; a new one waits for it to be done.
         if (this.splat?.isDrawing()) {
             if (this.splat.work(this.drawingTime())) this.drawingShown();
@@ -449,7 +451,12 @@ export class TerrainView {
         if (!this.splat) return;
         const shown = isEffectShown("waterFlow");
         const version = this.water.version();
-        if (!shown) {
+        // The foam and the fetch a drawing under way reads, row by row, are kept as they are until it is done: each
+        // row shows the same waves (their work waits a few images).
+        const drawing = this.splat.isDrawing();
+        if (drawing) {
+            // Nothing changes for them meanwhile.
+        } else if (!shown) {
             if (this.breakingVersion !== -1) this.breaking.clear();
             this.breakingVersion = -1;
         } else if (version !== this.breakingVersion) {
@@ -458,7 +465,7 @@ export class TerrainView {
             // image for a tenth of a second at each state on a large map.
             this.breaking.begin(this.water.settled(), this.water.relief(), now, this.closedSides());
         }
-        if (shown) this.breaking.advance(FOAM_VISITS_PER_FRAME, now);
+        if (shown && !drawing) this.breaking.advance(FOAM_VISITS_PER_FRAME, now);
         const drawn = shown && this.splat.drawsSea() && this.quality !== GraphicsQuality.Low;
         // Under a hurricane the waves are drawn for its strongest wind, each point raising them to its own wind.
         const hurricane = drawn ? this.seaHurricane?.() : undefined;
@@ -472,13 +479,11 @@ export class TerrainView {
         }
         // The hurricane over the sea, where it is now (its eye moves at each image).
         if (this.sea && (hurricane || this.sea.hurricane)) this.sea = { ...this.sea, hurricane };
-        // The fetch of that wind over the water: the shader is told it when the water is drawn.
-        if (this.sea) {
+        // The fetch of that wind over the water, a ray at each image; once it is all made, the water is drawn again
+        // with it (not the ground, kept while it does not change).
+        if (this.sea && !drawing) {
             this.seaFetch.update(this.water.settled(), version, this.sea.heading, now);
-            // A ray of the fetch at each image; once it is all made, the water is drawn again with it (not the
-            // ground, kept while it does not change).
-            // The water is then drawn again with it, over several images if need be (see GroundSplat.draw).
-            if (this.seaFetch.advance() && this.drawnCanvas) this.fetchChanges++;
+            if (this.seaFetch.advance()) this.fetchChanges++;
         }
         // The foam the crests leave, around the view, on the clock of the shaders; coarser in Medium graphics.
         const view = this.scene.cameras.main.worldView;
@@ -515,7 +520,9 @@ export class TerrainView {
             // Turned to 3/4: the shaders are to be told the heights.
             kept.oblique !== this.isOblique ||
             kept.seen !== this.seenDrawn ||
-            !this.surface.restore?.(kept.snapshot)
+            !this.surface.restore?.(kept.snapshot) ||
+            // A ground let go half drawn, or not drawn yet for an area of this size (GroundSplat.needsGround).
+            this.splat?.needsGround(areaOf(canvas)) === true
         ) {
             // The soils first: the shades of the relief and the water are drawn over them.
             if (this.splat) {
@@ -638,9 +645,18 @@ export class TerrainView {
         }
         if (this.splat) {
             // The ground (when painted again) and the water, drawn over the next images and shown once done.
-            this.splat.draw(areaOf(canvas), groundWeights, this.waterRows(canvas, now));
+            this.splat.draw(areaOf(canvas), groundWeights, this.waterRows(canvas, now), this.isOblique);
+            const shown = this.drawnCanvas;
             this.drawingCanvas = { x: canvas.x, y: canvas.y, columns: canvas.columns, rows: canvas.rows };
-            if (this.splat.work(this.drawingTime())) this.drawingShown();
+            // The first drawing, and one over a part of the map the last one did not cover (the view zoomed out or went
+            // further), are made at once: until done, nothing would be drawn there.
+            const atOnce =
+                !shown ||
+                canvas.x < shown.x ||
+                canvas.y < shown.y ||
+                canvas.x + canvas.columns * TERRAIN_CELL > shown.x + shown.columns * TERRAIN_CELL ||
+                canvas.y + canvas.rows * TERRAIN_CELL > shown.y + shown.rows * TERRAIN_CELL;
+            if (this.splat.work(atOnce ? () => true : this.drawingTime())) this.drawingShown();
             this.surface.end();
             return;
         }
