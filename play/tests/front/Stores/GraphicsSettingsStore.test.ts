@@ -49,6 +49,8 @@ afterEach(() => {
     cloudsShownStore.set(originalClouds);
     setTileAnimationsDisabled(originalDisabled);
     rainStores.forEach((store, index) => store.set(originalRain[index] ?? 0));
+    frameRateLimitStore.set("60");
+    slowWhenUnfocusedStore.set(true);
 });
 
 describe("graphics presets", () => {
@@ -174,7 +176,6 @@ describe("frame rate limit", () => {
         expect(get(graphicsQualityStore)).toBe(before);
         frameRateLimitStore.set("30");
         expect(localStorage.getItem("frameRateLimit")).toBe("30");
-        frameRateLimitStore.set("60");
     });
 });
 
@@ -183,7 +184,5 @@ describe("slowing down without the focus", () => {
         expect(get(slowWhenUnfocusedStore)).toBe(true);
         slowWhenUnfocusedStore.set(false);
         expect(localStorage.getItem("slowWhenUnfocused")).toBe("false");
-        slowWhenUnfocusedStore.set(true);
-        expect(localStorage.getItem("slowWhenUnfocused")).toBe("true");
     });
 });

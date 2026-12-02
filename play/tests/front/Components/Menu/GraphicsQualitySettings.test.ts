@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { flushSync, mount, unmount } from "svelte";
 import { get, writable } from "svelte/store";
 import type { GameScene } from "../../../../src/front/Phaser/Game/GameScene";
@@ -22,6 +22,11 @@ import GraphicsQualitySettings from "../../../../src/front/Components/Menu/Graph
 import { frameRateLimitStore, slowWhenUnfocusedStore } from "../../../../src/front/Stores/GraphicsSettingsStore";
 
 describe("GraphicsQualitySettings", () => {
+    afterEach(() => {
+        frameRateLimitStore.set("60");
+        slowWhenUnfocusedStore.set(true);
+    });
+
     it("offers 30, 60 and no limit of frames a second, 60 chosen, and applies a choice at once", async () => {
         const target = document.createElement("div");
         const component = mount(GraphicsQualitySettings, { target });
@@ -35,7 +40,6 @@ describe("GraphicsQualitySettings", () => {
         expect(get(frameRateLimitStore)).toBe("unlimited");
         expect(button("unlimited")?.getAttribute("aria-pressed")).toBe("true");
         expect(button("60")?.getAttribute("aria-pressed")).toBe("false");
-        frameRateLimitStore.set("60");
         await unmount(component);
     });
 
@@ -49,7 +53,6 @@ describe("GraphicsQualitySettings", () => {
         box?.click();
         flushSync();
         expect(get(slowWhenUnfocusedStore)).toBe(false);
-        slowWhenUnfocusedStore.set(true);
         await unmount(component);
         target.remove();
     });

@@ -70,6 +70,16 @@ export class FrameGate {
     }
 }
 
+/** What the rate of the game reads of the page: the window and its document (narrowed, so that a test can give its own). */
+export interface FocusDocument extends EventTarget {
+    hasFocus(): boolean;
+    readonly visibilityState: DocumentVisibilityState;
+    readonly activeElement: { readonly tagName: string; readonly isConnected: boolean } | null;
+}
+export interface FocusWindow extends EventTarget {
+    readonly document: FocusDocument;
+}
+
 /** What is told the rate of the game: the Game (see Game.setFramesPerSecond). */
 export interface FrameRateTarget {
     setFramesPerSecond(framesPerSecond: number): void;
@@ -89,13 +99,13 @@ export function startFrameRateControl(
     target: FrameRateTarget,
     limit: Readable<FrameRateLimit>,
     slowWhenUnfocused: Readable<boolean>,
-    win: Window = window,
+    win: FocusWindow = window,
 ): () => void {
     const doc = win.document;
     let chosen: FrameRateLimit = DEFAULT_FRAME_RATE_LIMIT;
     let slow = true;
     // The iframe that held the focus at the last reading, and whether it was removed while holding it.
-    let focusedFrame: Element | undefined;
+    let focusedFrame: FocusDocument["activeElement"] | undefined;
     let orphaned = false;
     const unfocused = (): boolean => {
         if (doc.hasFocus()) {

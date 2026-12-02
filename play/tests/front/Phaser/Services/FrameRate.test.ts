@@ -4,6 +4,8 @@ import {
     FrameGate,
     framesPerSecondOf,
     startFrameRateControl,
+    type FocusDocument,
+    type FocusWindow,
     type FrameRateLimit,
 } from "../../../../src/front/Phaser/Services/FrameRate";
 
@@ -121,7 +123,7 @@ describe("startFrameRateControl", () => {
     let hasFocus = true;
     let visibility: DocumentVisibilityState = "visible";
     let activeElement: { tagName: string; isConnected: boolean } | null = null;
-    let win: Window;
+    let win: FocusWindow;
     let rates: number[];
     const target = { setFramesPerSecond: (framesPerSecond: number) => rates.push(framesPerSecond) };
 
@@ -131,15 +133,22 @@ describe("startFrameRateControl", () => {
         visibility = "visible";
         activeElement = null;
         rates = [];
-        const windowEvents = new EventTarget();
-        const documentEvents = new EventTarget();
-        // Read at each call, as the browser's (Object.assign would copy the value of a getter once).
-        const doc = Object.defineProperties(documentEvents, {
-            hasFocus: { value: () => hasFocus },
-            activeElement: { get: () => activeElement },
-            visibilityState: { get: () => visibility },
-        });
-        win = Object.assign(windowEvents, { document: doc }) as unknown as Window;
+        // Read at each call, as the browser's.
+        class FakeDocument extends EventTarget implements FocusDocument {
+            hasFocus(): boolean {
+                return hasFocus;
+            }
+            get visibilityState(): DocumentVisibilityState {
+                return visibility;
+            }
+            get activeElement(): FocusDocument["activeElement"] {
+                return activeElement;
+            }
+        }
+        class FakeWindow extends EventTarget implements FocusWindow {
+            readonly document = new FakeDocument();
+        }
+        win = new FakeWindow();
     });
 
     afterEach(() => {

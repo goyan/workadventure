@@ -2,11 +2,12 @@
     import { LL } from "../../../i18n/i18n-svelte";
     import {
         applyGraphicsQuality,
+        frameRateLimitStore,
         GRAPHICS_PRESETS,
         GraphicsQuality,
         graphicsQualityStore,
+        slowWhenUnfocusedStore,
     } from "../../Stores/GraphicsSettingsStore";
-    import { frameRateLimitStore, slowWhenUnfocusedStore } from "../../Stores/GraphicsSettingsStore";
     import InputSwitch from "../Input/InputSwitch.svelte";
     import { graphicsMetricsRequestedStore, perfStatsStore } from "../../Stores/PerfStore";
     import { FRAME_RATE_LIMITS, type FrameRateLimit } from "../../Phaser/Services/FrameRate";
