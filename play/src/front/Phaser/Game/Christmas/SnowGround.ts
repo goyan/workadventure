@@ -2,7 +2,10 @@ import { GROUND_TEXTURES, TexturedGround } from "@wa/front/Phaser/Game/Terrain/T
 import { DEPTH_SNOW_GROUND_INDEX } from "../DepthIndexes";
 import type { OutdoorGrid } from "../Outdoor/OutdoorGrid";
 
-/** Snow textured beyond each edge of the screen, in cells: a short scroll keeps the same drawing. */
+/**
+ * Snow textured beyond each edge of the screen, in cells: a short scroll keeps the same drawing. Inside the map, a
+ * scroll of this margin less one cell (the cell of guard kept beside the view, see follow) keeps it.
+ */
 const MARGIN_CELLS = 6;
 
 /**
