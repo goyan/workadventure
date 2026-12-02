@@ -309,6 +309,14 @@ const menu: BaseTranslation = {
             metrics: "{fps} FPS · CPU frame: {cpu} ms · {budget}% of the 60 FPS budget",
             waiting: "Measuring this scene…",
             help: "GPU cost is a relative estimate. FPS and CPU time are measured on this device and change with the map, zoom and visible effects. The browser does not expose total GPU utilisation.",
+            frameRate: {
+                title: "Frames per second",
+                limit: "{fps:number} max",
+                unlimited: "No limit",
+                hint: "Fewer frames spare the processor and the battery. On a 90 or 144 Hz screen, 'No limit' gives a smoother movement.",
+                slowWhenUnfocused: "Slow down when WA is not in front",
+                slowWhenUnfocusedHint: "While another window is in front, the game runs at 10 frames per second.",
+            },
         },
         effects: {
             title: "Effects",

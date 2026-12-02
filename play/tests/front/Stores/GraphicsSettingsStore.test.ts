@@ -9,12 +9,14 @@ vi.mock("../../../src/front/Stores/GameSceneStore", () => ({
 
 import {
     applyGraphicsQuality,
+    frameRateLimitStore,
     GRAPHICS_PRESETS,
     GraphicsQuality,
     graphicsProfile,
     graphicsQualityStore,
     pixelSmoothingStore,
     setTileAnimationsDisabled,
+    slowWhenUnfocusedStore,
     tileAnimationsDisabledStore,
 } from "../../../src/front/Stores/GraphicsSettingsStore";
 import { readLightSettings, setLightSetting } from "../../../src/front/Stores/LightSettings";
@@ -47,6 +49,8 @@ afterEach(() => {
     cloudsShownStore.set(originalClouds);
     setTileAnimationsDisabled(originalDisabled);
     rainStores.forEach((store, index) => store.set(originalRain[index] ?? 0));
+    frameRateLimitStore.set("60");
+    slowWhenUnfocusedStore.set(true);
 });
 
 describe("graphics presets", () => {
@@ -159,5 +163,26 @@ describe("graphics presets", () => {
         // Changed by hand, the quality is a custom one.
         rainbowShownStore.set(false);
         expect(get(graphicsQualityStore)).toBe(GraphicsQuality.Custom);
+    });
+});
+
+describe("frame rate limit", () => {
+    it("is 60 images a second until chosen, kept in the browser, and not part of the presets", () => {
+        expect(get(frameRateLimitStore)).toBe("60");
+        const before = get(graphicsQualityStore);
+        frameRateLimitStore.set("unlimited");
+        expect(get(frameRateLimitStore)).toBe("unlimited");
+        expect(localStorage.getItem("frameRateLimit")).toBe("unlimited");
+        expect(get(graphicsQualityStore)).toBe(before);
+        frameRateLimitStore.set("30");
+        expect(localStorage.getItem("frameRateLimit")).toBe("30");
+    });
+});
+
+describe("slowing down without the focus", () => {
+    it("is on until turned off, kept in the browser under slowWhenUnfocused", () => {
+        expect(get(slowWhenUnfocusedStore)).toBe(true);
+        slowWhenUnfocusedStore.set(false);
+        expect(localStorage.getItem("slowWhenUnfocused")).toBe("false");
     });
 });

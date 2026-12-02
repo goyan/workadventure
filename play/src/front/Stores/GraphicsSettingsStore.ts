@@ -1,8 +1,9 @@
 import { derived, get } from "svelte/store";
 import { localUserStore } from "../Connection/LocalUserStore";
 import { MAX_SHADOW_TILES } from "../Phaser/Game/Night/SkyLight";
+import { DEFAULT_FRAME_RATE_LIMIT, FRAME_RATE_LIMITS } from "../Phaser/Services/FrameRate";
 import { gameSceneStore } from "./GameSceneStore";
-import { createPersistedSwitchStore } from "./PersistedSwitchStore";
+import { createPersistedChoiceStore, createPersistedSwitchStore } from "./PersistedSwitchStore";
 import { lightSettingsValuesStore, setLightSetting } from "./LightSettings";
 import type { LightSettingValue } from "./LightSettingsCode";
 import {
@@ -38,6 +39,20 @@ export const tileAnimationsDisabledStore = createPersistedSwitchStore(
     "disableAnimations",
     localUserStore.getDisableAnimations(),
 );
+
+/** The images a second the game is drawn at most (see Phaser/Services/FrameRate): 60 unless the player chose. */
+export const frameRateLimitStore = createPersistedChoiceStore(
+    "frameRateLimit",
+    FRAME_RATE_LIMITS,
+    DEFAULT_FRAME_RATE_LIMIT,
+);
+
+/**
+ * Whether the game slows down to 10 images a second while its window is shown but not in front (see FrameRate): on
+ * unless the player turned it off. Kept under "slowWhenUnfocused": "false" keeps the full rate while the developer
+ * tools or the address bar have the focus, or in a second page driven by a test (docs/agent/devtools.md).
+ */
+export const slowWhenUnfocusedStore = createPersistedSwitchStore("slowWhenUnfocused", true);
 
 /** Smooth the borders of the game pixels when the canvas is stretched to the screen (Phaser/Services/SharpUpscale). */
 export const pixelSmoothingStore = createPersistedSwitchStore("pixelSmoothing", true);
