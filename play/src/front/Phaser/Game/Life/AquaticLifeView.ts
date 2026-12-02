@@ -21,6 +21,15 @@ const NEAR_PX = Math.max(MAX_DROP, MAX_RISE) + MARGIN_PX;
  * relief all the way south of it, and an animal swims a few pixels in that time.
  */
 const HIDDEN_CHECK_MS = 100;
+/**
+ * The period of the checks of an animal its turn falls in: the periods of HIDDEN_CHECK_MS, each animal's shifted by
+ * its own share of one (spread by its number), so that its check comes again once each period.
+ */
+function hiddenCheckTurn(id: number, now: number): number {
+    const shift = ((id * 37) % 100) / 100;
+    return Math.floor(now / HIDDEN_CHECK_MS + shift);
+}
+
 /** Caught in the ice: paler, blue, still. */
 const FROZEN_ALPHA = 0.45;
 const FROZEN_TINT = 0xbfe0f0;
@@ -114,8 +123,10 @@ export class AquaticLifeView {
 
     private isHidden(id: number, x: number, y: number, now: number): boolean {
         const known = this.hidden.get(id);
-        // A clock that went back (a new scene): asked again.
-        if (known && now >= known.at && now - known.at < HIDDEN_CHECK_MS) return known.value;
+        // Asked again at the turn of its own period: each animal at its own time in the period, so that the hundreds of
+        // a map are not all asked in the same image (it took a sixth of the images 13 ms longer). A clock that went
+        // back (a new scene): asked again.
+        if (known && now >= known.at && hiddenCheckTurn(id, now) === hiddenCheckTurn(id, known.at)) return known.value;
         const value = this.hiddenAt(x, y);
         this.hidden.set(id, { value, at: now });
         return value;

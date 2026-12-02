@@ -3628,12 +3628,15 @@ export class GameScene extends DirtyScene {
     /** Whether a point of the water is hidden by the south rim of its hollow, as the relief is drawn in 3/4. */
     public hiddenOnWater(x: number, y: number): boolean {
         if (!this.pixelReliefShown()) return false;
+        const now = this.time.now;
         return hiddenBehindRim(
             this.reliefSeen(),
             x,
             y,
             (pointX, pointY) => this.surfaceDropIn34(pointX, pointY),
             this.terrainWater.deepest(),
+            // The water of the cells around, as surfaceDropIn34 reads it between their centres (waterDepthAtPoint).
+            (column, row) => this.seenDepthAt((column + 0.5) * TERRAIN_CELL, (row + 0.5) * TERRAIN_CELL, now),
         );
     }
 

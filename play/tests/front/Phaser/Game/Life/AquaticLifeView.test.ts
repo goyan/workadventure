@@ -160,19 +160,48 @@ describe("AquaticLifeView", () => {
         expect(images[0]).toMatchObject({ x: 100, y: 180 });
     });
 
-    it("asks ten times a second at most whether the rim of its hollow hides an animal", () => {
+    it("asks once in each tenth of a second whether the rim of its hollow hides an animal", () => {
         const hidden = { value: false };
         const hiddenAt = vi.fn(() => hidden.value);
         const { view, life, images } = createView({ value: true }, { value: false }, () => 0, hiddenAt);
         life.receive([{ id: 1, kind: 0, x: 100, y: 50 }], 0);
-        for (const now of [0, 16, 33, 50, 66, 83]) view.update(now);
-        expect(hiddenAt).toHaveBeenCalledTimes(1);
+        // A second of images at 60 a second: the first look, then one in each tenth of a second.
+        const images60 = Array.from({ length: 60 }, (_, index) => Math.round((index * 1000) / 60));
+        for (const now of images60) view.update(now);
+        expect(hiddenAt.mock.calls.length).toBeGreaterThanOrEqual(10);
+        expect(hiddenAt.mock.calls.length).toBeLessThanOrEqual(11);
+        // Hidden from now on: told within a tenth of a second.
         hidden.value = true;
-        view.update(99);
-        expect(images[0].visible).toBe(true);
-        view.update(100);
-        expect(hiddenAt).toHaveBeenCalledTimes(2);
+        view.update(1000);
+        view.update(1099);
         expect(images[0].visible).toBe(false);
+    });
+
+    it("spreads the looks at the rims of hundreds of animals over the images of each tenth of a second", () => {
+        const hiddenAt = vi.fn(() => false);
+        const { view, life } = createView({ value: true }, { value: false }, () => 0, hiddenAt);
+        life.receive(
+            Array.from({ length: 300 }, (_, index) => ({
+                id: index + 1,
+                kind: 0,
+                x: 20 + (index % 15) * 10,
+                y: 20 + Math.floor(index / 15) * 8,
+            })),
+            0,
+        );
+        view.update(0);
+        const perImage: number[] = [];
+        for (let image = 1; image <= 30; image++) {
+            hiddenAt.mockClear();
+            view.update(image * 16);
+            perImage.push(hiddenAt.mock.calls.length);
+        }
+        // About a sixth of them at each image, never all together (300 in one image before).
+        expect(Math.max(...perImage)).toBeLessThan(80);
+        // Each still asked once a tenth of a second: 300 × 480 ms / 100 ms, give or take a period.
+        const total = perImage.reduce((sum, count) => sum + count, 0);
+        expect(total).toBeGreaterThan(300 * 3.8);
+        expect(total).toBeLessThan(300 * 5.8);
     });
 
     it("asks for the scene to be drawn again only while an animal on screen moves or fades", () => {
