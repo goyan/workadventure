@@ -26,6 +26,7 @@
     import { Game } from "../Phaser/Game/Game";
     import { waScaleManager } from "../Phaser/Services/WaScaleManager";
     import { startBackgroundBootPump } from "../Phaser/Services/BackgroundBootPump";
+    import { startFrameRateControl } from "../Phaser/Services/FrameRate";
     import { HtmlUtils } from "../WebRtc/HtmlUtils";
     import { iframeListener } from "../Api/IframeListener";
     import { desktopApi } from "../Api/Desktop";
@@ -37,7 +38,7 @@
     import { installGameKeyFocusGuard } from "../Utils/GameKeyFocusGuard";
     import { gameManager } from "../Phaser/Game/GameManager";
     import { SharpUpscale } from "../Phaser/Services/SharpUpscale";
-    import { pixelSmoothingStore } from "../Stores/GraphicsSettingsStore";
+    import { frameRateLimitStore, pixelSmoothingStore } from "../Stores/GraphicsSettingsStore";
     import GameOverlay from "./GameOverlay.svelte";
     import CoWebsitesContainer from "./EmbedScreens/CoWebsitesContainer.svelte";
     import BrowserNotSupported from "./BrowserNotSupported/BrowserNotSupported.svelte";
@@ -218,6 +219,7 @@
         game = new Game(config);
 
         stopBootPump = startBackgroundBootPump(game);
+        stopFrameRateControl = startFrameRateControl(game, frameRateLimitStore);
 
         waScaleManager.setGame(game);
         sharpUpscale = SharpUpscale.start(game, pixelSmoothingStore);
@@ -263,6 +265,7 @@
 
     let canvasSizeUnsubscriber: Unsubscriber;
     let stopBootPump: (() => void) | undefined;
+    let stopFrameRateControl: (() => void) | undefined;
     let uninstallGameKeyFocusGuard: (() => void) | undefined;
     let sharpUpscale: SharpUpscale | undefined;
 
@@ -291,6 +294,7 @@
     onDestroy(() => {
         canvasSizeUnsubscriber?.();
         stopBootPump?.();
+        stopFrameRateControl?.();
         sharpUpscale?.destroy();
         uninstallGameKeyFocusGuard?.();
         if (canvas && handleCanvasClick) {

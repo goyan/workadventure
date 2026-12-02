@@ -3,6 +3,7 @@ import * as Phaser from "phaser";
 import { SKIP_RENDER_OPTIMIZATIONS } from "../../Enum/EnvironmentVariable";
 import { ResizableScene } from "../Login/ResizableScene";
 import { preventBrowserPageZoom } from "../../Utils/PreventBrowserPageZoom";
+import { FrameGate } from "../Services/FrameRate";
 import { hasRunningTween } from "./RenderNeeds";
 
 /**
@@ -15,6 +16,8 @@ import { hasRunningTween } from "./RenderNeeds";
  */
 export class Game extends Phaser.Game {
     private _isDirty = false;
+    // The frames of the browser that step the game: all of them, or as many a second as set (see FrameRate).
+    private readonly frameGate = new FrameGate();
 
     constructor(GameConfig: Phaser.Types.Core.GameConfig) {
         super(GameConfig);
@@ -41,6 +44,15 @@ export class Game extends Phaser.Game {
         if (this.isPaused) {
             return;
         }
+
+        // A frame let aside: the game is neither stepped nor drawn, and its time goes to the next step.
+        const stepped = this.frameGate.pass(time, delta);
+        if (stepped === undefined) {
+            return;
+        }
+        delta = stepped;
+        // Read by some game objects during the step, as the time since the last step.
+        this.loop.delta = stepped;
 
         const eventEmitter = this.events;
 
@@ -117,6 +129,11 @@ export class Game extends Phaser.Game {
         }
 
         return false;
+    }
+
+    /** Steps and draws the game at most this many times a second (0: at every frame of the browser). */
+    public setFramesPerSecond(framesPerSecond: number): void {
+        this.frameGate.setFramesPerSecond(framesPerSecond);
     }
 
     /**

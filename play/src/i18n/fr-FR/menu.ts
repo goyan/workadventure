@@ -324,6 +324,12 @@ const menu: DeepPartial<Translation["menu"]> = {
             metrics: "{fps} FPS · Image CPU : {cpu} ms · {budget}% du budget à 60 FPS",
             waiting: "Mesure de cette scène…",
             help: "Le coût GPU est une estimation relative. Les FPS et le temps CPU sont mesurés sur cet appareil et varient selon la carte, le zoom et les effets visibles. Le navigateur ne fournit pas la charge globale du GPU.",
+            frameRate: {
+                title: "Images par seconde",
+                limit: "{fps} max",
+                unlimited: "Sans limite",
+                hint: "Moins d'images ménage le processeur et la batterie.",
+            },
         },
         effects: {
             title: "Effets",

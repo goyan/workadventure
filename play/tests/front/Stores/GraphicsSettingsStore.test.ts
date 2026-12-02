@@ -9,6 +9,7 @@ vi.mock("../../../src/front/Stores/GameSceneStore", () => ({
 
 import {
     applyGraphicsQuality,
+    frameRateLimitStore,
     GRAPHICS_PRESETS,
     GraphicsQuality,
     graphicsProfile,
@@ -159,5 +160,19 @@ describe("graphics presets", () => {
         // Changed by hand, the quality is a custom one.
         rainbowShownStore.set(false);
         expect(get(graphicsQualityStore)).toBe(GraphicsQuality.Custom);
+    });
+});
+
+describe("frame rate limit", () => {
+    it("is 60 images a second until chosen, kept in the browser, and not part of the presets", () => {
+        expect(get(frameRateLimitStore)).toBe("60");
+        const before = get(graphicsQualityStore);
+        frameRateLimitStore.set("unlimited");
+        expect(get(frameRateLimitStore)).toBe("unlimited");
+        expect(localStorage.getItem("frameRateLimit")).toBe("unlimited");
+        expect(get(graphicsQualityStore)).toBe(before);
+        frameRateLimitStore.set("30");
+        expect(localStorage.getItem("frameRateLimit")).toBe("30");
+        frameRateLimitStore.set("60");
     });
 });
