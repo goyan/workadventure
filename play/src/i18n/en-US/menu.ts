@@ -313,7 +313,9 @@ const menu: BaseTranslation = {
                 title: "Frames per second",
                 limit: "{fps:number} max",
                 unlimited: "No limit",
-                hint: "Fewer frames spare the processor and the battery. While another window is in front, the game runs at 10 frames per second.",
+                hint: "Fewer frames spare the processor and the battery.",
+                slowWhenUnfocused: "Slow down when WA is not in front",
+                slowWhenUnfocusedHint: "While another window is in front, the game runs at 10 frames per second.",
             },
         },
         effects: {

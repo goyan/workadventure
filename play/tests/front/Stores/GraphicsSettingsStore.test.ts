@@ -16,6 +16,7 @@ import {
     graphicsQualityStore,
     pixelSmoothingStore,
     setTileAnimationsDisabled,
+    slowWhenUnfocusedStore,
     tileAnimationsDisabledStore,
 } from "../../../src/front/Stores/GraphicsSettingsStore";
 import { readLightSettings, setLightSetting } from "../../../src/front/Stores/LightSettings";
@@ -174,5 +175,15 @@ describe("frame rate limit", () => {
         frameRateLimitStore.set("30");
         expect(localStorage.getItem("frameRateLimit")).toBe("30");
         frameRateLimitStore.set("60");
+    });
+});
+
+describe("slowing down without the focus", () => {
+    it("is on until turned off, kept in the browser under slowWhenUnfocused", () => {
+        expect(get(slowWhenUnfocusedStore)).toBe(true);
+        slowWhenUnfocusedStore.set(false);
+        expect(localStorage.getItem("slowWhenUnfocused")).toBe("false");
+        slowWhenUnfocusedStore.set(true);
+        expect(localStorage.getItem("slowWhenUnfocused")).toBe("true");
     });
 });

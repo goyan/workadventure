@@ -19,7 +19,7 @@ vi.mock("../../../../src/i18n/i18n-svelte", async () => {
 });
 
 import GraphicsQualitySettings from "../../../../src/front/Components/Menu/GraphicsQualitySettings.svelte";
-import { frameRateLimitStore } from "../../../../src/front/Stores/GraphicsSettingsStore";
+import { frameRateLimitStore, slowWhenUnfocusedStore } from "../../../../src/front/Stores/GraphicsSettingsStore";
 
 describe("GraphicsQualitySettings", () => {
     it("offers 30, 60 and no limit of frames a second, 60 chosen, and applies a choice at once", async () => {
@@ -37,5 +37,20 @@ describe("GraphicsQualitySettings", () => {
         expect(button("60")?.getAttribute("aria-pressed")).toBe("false");
         frameRateLimitStore.set("60");
         await unmount(component);
+    });
+
+    it("offers to turn off slowing down without the focus, on at first, applied at once", async () => {
+        // In the page: a checkbox out of the document does not change on a click.
+        const target = document.body.appendChild(document.createElement("div"));
+        const component = mount(GraphicsQualitySettings, { target });
+        const box = target.querySelector<HTMLInputElement>("#slow-when-unfocused");
+        expect(box).not.toBeNull();
+        expect(box?.checked).toBe(true);
+        box?.click();
+        flushSync();
+        expect(get(slowWhenUnfocusedStore)).toBe(false);
+        slowWhenUnfocusedStore.set(true);
+        await unmount(component);
+        target.remove();
     });
 });

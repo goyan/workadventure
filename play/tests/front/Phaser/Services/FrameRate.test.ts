@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { writable } from "svelte/store";
+import { readable, writable } from "svelte/store";
 import {
     FrameGate,
     framesPerSecondOf,
@@ -148,7 +148,7 @@ describe("startFrameRateControl", () => {
 
     it("keeps the limit chosen, and applies a new choice at once", () => {
         const limit = writable<FrameRateLimit>("60");
-        const stop = startFrameRateControl(target, limit, win);
+        const stop = startFrameRateControl(target, limit, readable(true), win);
         expect(rates.at(-1)).toBe(60);
         limit.set("unlimited");
         expect(rates.at(-1)).toBe(0);
@@ -159,7 +159,7 @@ describe("startFrameRateControl", () => {
 
     it("goes to 10 a second when another window has the focus, and back when the window has it again", () => {
         const limit = writable<FrameRateLimit>("60");
-        const stop = startFrameRateControl(target, limit, win);
+        const stop = startFrameRateControl(target, limit, readable(true), win);
         hasFocus = false;
         win.dispatchEvent(new Event("blur"));
         vi.advanceTimersByTime(0);
@@ -172,7 +172,7 @@ describe("startFrameRateControl", () => {
 
     it("keeps the limit when the focus goes into an iframe of the page (a co-website): the page still has the focus", () => {
         const limit = writable<FrameRateLimit>("60");
-        const stop = startFrameRateControl(target, limit, win);
+        const stop = startFrameRateControl(target, limit, readable(true), win);
         // The window gets a blur, but the focus is in one of its iframes: document.hasFocus() stays true.
         win.dispatchEvent(new Event("blur"));
         vi.advanceTimersByTime(1000);
@@ -182,7 +182,7 @@ describe("startFrameRateControl", () => {
 
     it("sees the focus come back without an event (from another window straight into an iframe of the page)", () => {
         const limit = writable<FrameRateLimit>("60");
-        const stop = startFrameRateControl(target, limit, win);
+        const stop = startFrameRateControl(target, limit, readable(true), win);
         hasFocus = false;
         win.dispatchEvent(new Event("blur"));
         vi.advanceTimersByTime(0);
@@ -195,7 +195,7 @@ describe("startFrameRateControl", () => {
 
     it("keeps the limit when the iframe that held the focus is removed, until the focus comes back", () => {
         const limit = writable<FrameRateLimit>("60");
-        const stop = startFrameRateControl(target, limit, win);
+        const stop = startFrameRateControl(target, limit, readable(true), win);
         // The focus in a co-website.
         const frame = { tagName: "IFRAME", isConnected: true };
         activeElement = frame;
@@ -220,7 +220,7 @@ describe("startFrameRateControl", () => {
 
     it("slows down when another window is in front while the focus was in an iframe (the iframe still there)", () => {
         const limit = writable<FrameRateLimit>("60");
-        const stop = startFrameRateControl(target, limit, win);
+        const stop = startFrameRateControl(target, limit, readable(true), win);
         activeElement = { tagName: "IFRAME", isConnected: true };
         win.dispatchEvent(new Event("blur"));
         vi.advanceTimersByTime(0);
@@ -232,9 +232,24 @@ describe("startFrameRateControl", () => {
         stop();
     });
 
+    it("keeps the limit chosen without the focus when slowing down is turned off, applied at once both ways", () => {
+        const limit = writable<FrameRateLimit>("60");
+        const slow = writable(false);
+        const stop = startFrameRateControl(target, limit, slow, win);
+        hasFocus = false;
+        win.dispatchEvent(new Event("blur"));
+        vi.advanceTimersByTime(1000);
+        expect(rates.every((rate) => rate === 60)).toBe(true);
+        slow.set(true);
+        expect(rates.at(-1)).toBe(10);
+        slow.set(false);
+        expect(rates.at(-1)).toBe(60);
+        stop();
+    });
+
     it("leaves a hidden page without a limit, as before: the browser no longer draws it", () => {
         const limit = writable<FrameRateLimit>("60");
-        const stop = startFrameRateControl(target, limit, win);
+        const stop = startFrameRateControl(target, limit, readable(true), win);
         hasFocus = false;
         visibility = "hidden";
         win.document.dispatchEvent(new Event("visibilitychange"));
@@ -248,7 +263,7 @@ describe("startFrameRateControl", () => {
 
     it("stops reading the focus once stopped", () => {
         const limit = writable<FrameRateLimit>("60");
-        const stop = startFrameRateControl(target, limit, win);
+        const stop = startFrameRateControl(target, limit, readable(true), win);
         stop();
         const count = rates.length;
         hasFocus = false;

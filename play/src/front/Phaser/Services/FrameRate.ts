@@ -77,7 +77,7 @@ export interface FrameRateTarget {
 
 /**
  * Keeps the rate of the game to the limit chosen, and to UNFOCUSED_FRAMES_PER_SECOND while the window is shown but
- * not in front: `document.hasFocus()` is read, which stays true while the focus is in an iframe of the page (a
+ * not in front (unless `slowWhenUnfocused` is off): `document.hasFocus()` is read, which stays true while the focus is in an iframe of the page (a
  * co-website, a video call), when the window itself gets a `blur`. When the iframe that held the focus is removed (a
  * co-website closed from inside), the page is left without the focus while its window is still in front: it is taken as
  * focused until the focus comes back to it. A hidden page is left without a limit, as before: the browser no longer
@@ -87,10 +87,12 @@ export interface FrameRateTarget {
 export function startFrameRateControl(
     target: FrameRateTarget,
     limit: Readable<FrameRateLimit>,
+    slowWhenUnfocused: Readable<boolean>,
     win: Window = window,
 ): () => void {
     const doc = win.document;
     let chosen: FrameRateLimit = DEFAULT_FRAME_RATE_LIMIT;
+    let slow = true;
     // The iframe that held the focus at the last reading, and whether it was removed while holding it.
     let focusedFrame: Element | undefined;
     let orphaned = false;
@@ -109,10 +111,16 @@ export function startFrameRateControl(
         // Hidden: no limit, as before (the boot of a window opened in the background is clocked by hand, see
         // BackgroundBootPump).
         const visible = doc.visibilityState === "visible";
-        target.setFramesPerSecond(visible ? framesPerSecondOf(chosen, unfocused()) : 0);
+        // Read even when not slowing down, so that the iframe holding the focus is known when it is turned on.
+        const away = unfocused();
+        target.setFramesPerSecond(visible ? framesPerSecondOf(chosen, slow && away) : 0);
     };
     const unsubscribe = limit.subscribe((value) => {
         chosen = value;
+        apply();
+    });
+    const unsubscribeSlow = slowWhenUnfocused.subscribe((value) => {
+        slow = value;
         apply();
     });
     // The focus moves after the blur of the window (into an iframe, for instance): read once it has.
@@ -127,6 +135,7 @@ export function startFrameRateControl(
     const check = setInterval(apply, FOCUS_CHECK_MS);
     return () => {
         unsubscribe();
+        unsubscribeSlow();
         clearTimeout(pendingBlur);
         clearInterval(check);
         win.removeEventListener("focus", apply);

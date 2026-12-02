@@ -6,7 +6,8 @@
         GraphicsQuality,
         graphicsQualityStore,
     } from "../../Stores/GraphicsSettingsStore";
-    import { frameRateLimitStore } from "../../Stores/GraphicsSettingsStore";
+    import { frameRateLimitStore, slowWhenUnfocusedStore } from "../../Stores/GraphicsSettingsStore";
+    import InputSwitch from "../Input/InputSwitch.svelte";
     import { graphicsMetricsRequestedStore, perfStatsStore } from "../../Stores/PerfStore";
     import { FRAME_RATE_LIMITS, type FrameRateLimit } from "../../Phaser/Services/FrameRate";
     import SettingsSection from "./SettingsSection.svelte";
@@ -74,4 +75,11 @@
         {/each}
     </div>
     <p class="m-0 text-xs text-white/60">{labels.frameRate.hint()}</p>
+    <InputSwitch
+        id="slow-when-unfocused"
+        bind:value={$slowWhenUnfocusedStore}
+        label={labels.frameRate.slowWhenUnfocused()}
+        labelPosition="right"
+    />
+    <p class="m-0 text-xs text-white/60">{labels.frameRate.slowWhenUnfocusedHint()}</p>
 </SettingsSection>

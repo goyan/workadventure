@@ -47,6 +47,13 @@ export const frameRateLimitStore = createPersistedChoiceStore(
     DEFAULT_FRAME_RATE_LIMIT,
 );
 
+/**
+ * Whether the game slows down to 10 images a second while its window is shown but not in front (see FrameRate): on
+ * unless the player turned it off. Kept under "slowWhenUnfocused": "false" keeps the full rate while the developer
+ * tools or the address bar have the focus, or in a second page driven by a test (docs/agent/devtools.md).
+ */
+export const slowWhenUnfocusedStore = createPersistedSwitchStore("slowWhenUnfocused", true);
+
 /** Smooth the borders of the game pixels when the canvas is stretched to the screen (Phaser/Services/SharpUpscale). */
 export const pixelSmoothingStore = createPersistedSwitchStore("pixelSmoothing", true);
 

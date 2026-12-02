@@ -38,7 +38,7 @@
     import { installGameKeyFocusGuard } from "../Utils/GameKeyFocusGuard";
     import { gameManager } from "../Phaser/Game/GameManager";
     import { SharpUpscale } from "../Phaser/Services/SharpUpscale";
-    import { frameRateLimitStore, pixelSmoothingStore } from "../Stores/GraphicsSettingsStore";
+    import { frameRateLimitStore, pixelSmoothingStore, slowWhenUnfocusedStore } from "../Stores/GraphicsSettingsStore";
     import GameOverlay from "./GameOverlay.svelte";
     import CoWebsitesContainer from "./EmbedScreens/CoWebsitesContainer.svelte";
     import BrowserNotSupported from "./BrowserNotSupported/BrowserNotSupported.svelte";
@@ -219,7 +219,7 @@
         game = new Game(config);
 
         stopBootPump = startBackgroundBootPump(game);
-        stopFrameRateControl = startFrameRateControl(game, frameRateLimitStore);
+        stopFrameRateControl = startFrameRateControl(game, frameRateLimitStore, slowWhenUnfocusedStore);
 
         waScaleManager.setGame(game);
         sharpUpscale = SharpUpscale.start(game, pixelSmoothingStore);
