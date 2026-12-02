@@ -95,4 +95,104 @@ describe("SnowGround", () => {
         expect(textured.hidden).toBe(1);
         expect(ground.follow()).toBe(false);
     });
+
+    it("lays nothing again while the view reaches past the right or bottom edge of the map without moving", () => {
+        // A map of 240 x 160 cells of 32 px, seen whole and beyond when zoomed out the most.
+        const grid = OutdoorGrid.fromWalls(7680, 5120, 32, []);
+        const scene = sceneSeeing({ x: -770, y: -500, width: 9226, height: 6100 });
+        const ground = new SnowGround(scene);
+        textured.shown = [];
+        ground.draw(grid);
+        expect(textured.shown).toHaveLength(1);
+        expect(textured.shown[0].area).toEqual({ x: 0, y: 0, columns: 240, rows: 160, cell: 32 });
+        expect(ground.follow()).toBe(false);
+        expect(ground.follow()).toBe(false);
+        expect(textured.shown).toHaveLength(1);
+    });
+
+    it("at the right edge of the map, lays again only when the view leaves what was laid", () => {
+        const grid = OutdoorGrid.fromWalls(7680, 5120, 32, []);
+        const scene = sceneSeeing({ x: 7000, y: 1000, width: 1500, height: 900 });
+        const ground = new SnowGround(scene);
+        textured.shown = [];
+        ground.draw(grid);
+        expect(textured.shown).toHaveLength(1);
+        // Laid up to the edge of the map, not beyond.
+        const laid = textured.shown[0].area;
+        expect(laid.x / laid.cell + laid.columns).toBe(240);
+        expect(ground.follow()).toBe(false);
+        // A short scroll east, then west (less than the margin of 6 cells), stays within what was laid.
+        Object.assign(scene.cameras.main.worldView, { x: 7032, right: 8532 });
+        expect(ground.follow()).toBe(false);
+        Object.assign(scene.cameras.main.worldView, { x: 6900, right: 8400 });
+        expect(ground.follow()).toBe(false);
+        // Further west than the margin: laid again, around the new view.
+        Object.assign(scene.cameras.main.worldView, { x: 6400, right: 7900 });
+        expect(ground.follow()).toBe(true);
+        expect(textured.shown).toHaveLength(2);
+        expect(ground.follow()).toBe(false);
+    });
+
+    it("keeps what was laid while the view moves less than the margin to the west or the north", () => {
+        // Inside a map of 100 x 100 cells of 32 px, far from its edges.
+        const grid = OutdoorGrid.fromWalls(3200, 3200, 32, []);
+        const scene = sceneSeeing({ x: 1600, y: 1600, width: 640, height: 480 });
+        const ground = new SnowGround(scene);
+        textured.shown = [];
+        ground.draw(grid);
+        expect(textured.shown).toHaveLength(1);
+        // Laid 6 cells around the view: from cell 44.
+        expect(textured.shown[0].area.x).toBe(44 * 32);
+        expect(textured.shown[0].area.y).toBe(44 * 32);
+        // Two cells west, then two cells north: still within what was laid.
+        Object.assign(scene.cameras.main.worldView, { x: 1536, right: 2176 });
+        expect(ground.follow()).toBe(false);
+        Object.assign(scene.cameras.main.worldView, { y: 1536, bottom: 2016 });
+        expect(ground.follow()).toBe(false);
+        // One cell from the edge of what was laid, on both sides: the cells beside the view are still laid.
+        Object.assign(scene.cameras.main.worldView, {
+            x: 45 * 32,
+            right: 45 * 32 + 640,
+            y: 45 * 32,
+            bottom: 45 * 32 + 480,
+        });
+        expect(ground.follow()).toBe(false);
+        expect(textured.shown).toHaveLength(1);
+        // One cell further west, on the edge: laid again, around the new view.
+        Object.assign(scene.cameras.main.worldView, { x: 44 * 32, right: 44 * 32 + 640 });
+        expect(ground.follow()).toBe(true);
+        expect(textured.shown).toHaveLength(2);
+        expect(textured.shown[1].area.x).toBe(38 * 32);
+    });
+
+    it("keeps one cell laid beside the view on every side inside the map, and lays again past it", () => {
+        // Inside a map of 100 x 100 cells of 32 px: laid over the cells 44 to 76 across and 44 to 71 down around a
+        // view of 640 x 480 px at (1600, 1600).
+        const grid = OutdoorGrid.fromWalls(3200, 3200, 32, []);
+        const view = { x: 1600, y: 1600, width: 640, height: 480 };
+        // The last view kept, and the first laid again, a cell further on each side.
+        const sides = {
+            west: [{ x: 45 * 32 }, { x: 44 * 32 }],
+            north: [{ y: 45 * 32 }, { y: 44 * 32 }],
+            east: [{ x: 76 * 32 - 640 }, { x: 76 * 32 - 640 + 1 }],
+            south: [{ y: 71 * 32 - 480 }, { y: 71 * 32 - 480 + 1 }],
+        };
+        for (const [side, [kept, laidAgain]] of Object.entries(sides)) {
+            const scene = sceneSeeing(view);
+            const ground = new SnowGround(scene);
+            textured.shown = [];
+            ground.draw(grid);
+            expect(textured.shown[0].area, side).toEqual({ x: 44 * 32, y: 44 * 32, columns: 33, rows: 28, cell: 32 });
+            const worldView = scene.cameras.main.worldView;
+            const moveTo = (to: { x?: number; y?: number }): void => {
+                const x = to.x ?? view.x;
+                const y = to.y ?? view.y;
+                Object.assign(worldView, { x, y, right: x + view.width, bottom: y + view.height });
+            };
+            moveTo(kept);
+            expect(ground.follow(), side).toBe(false);
+            moveTo(laidAgain);
+            expect(ground.follow(), side).toBe(true);
+        }
+    });
 });

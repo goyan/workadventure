@@ -2,7 +2,10 @@ import { GROUND_TEXTURES, TexturedGround } from "@wa/front/Phaser/Game/Terrain/T
 import { DEPTH_SNOW_GROUND_INDEX } from "../DepthIndexes";
 import type { OutdoorGrid } from "../Outdoor/OutdoorGrid";
 
-/** Snow textured beyond each edge of the screen, in cells: a short scroll keeps the same drawing. */
+/**
+ * Snow textured beyond each edge of the screen, in cells: a short scroll keeps the same drawing. Inside the map, a
+ * scroll of this margin less one cell (the cell of guard kept beside the view, see follow) keeps it.
+ */
 const MARGIN_CELLS = 6;
 
 /**
@@ -40,13 +43,20 @@ export class SnowGround {
         const size = grid.cellSize;
         const col = Math.max(0, Math.floor(view.x / size) - MARGIN_CELLS);
         const row = Math.max(0, Math.floor(view.y / size) - MARGIN_CELLS);
+        // The cells of the map the view shows, without the margin: what is laid is kept while it holds them, and one
+        // cell more on each side inside the map (the edge of a cell is blended with the cell beside it, which the mask
+        // laid reads only within what was laid). Past the edges of the map there is nothing to lay, and nothing to hold.
+        const left = Math.max(0, Math.floor(view.x / size));
+        const top = Math.max(0, Math.floor(view.y / size));
+        const right = Math.min(grid.cols, Math.ceil(view.right / size));
+        const bottom = Math.min(grid.rows, Math.ceil(view.bottom / size));
         const last = this.window;
         const inside =
             last &&
-            col >= last.col &&
-            row >= last.row &&
-            Math.ceil(view.right / size) <= last.col + last.cols &&
-            Math.ceil(view.bottom / size) <= last.row + last.rows;
+            left >= last.col + (last.col > 0 ? 1 : 0) &&
+            top >= last.row + (last.row > 0 ? 1 : 0) &&
+            right <= last.col + last.cols - (last.col + last.cols < grid.cols ? 1 : 0) &&
+            bottom <= last.row + last.rows - (last.row + last.rows < grid.rows ? 1 : 0);
         if (inside) return false;
         const cols = Math.min(grid.cols - col, Math.ceil(view.width / size) + 2 * MARGIN_CELLS + 1);
         const rows = Math.min(grid.rows - row, Math.ceil(view.height / size) + 2 * MARGIN_CELLS + 1);
