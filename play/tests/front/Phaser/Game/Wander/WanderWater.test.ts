@@ -2,11 +2,16 @@ import { describe, expect, it } from "vitest";
 import {
     blockWetTiles,
     changedTiles,
+    shoresByTile,
     shoresOf,
+    sortedShores,
+    updateShores,
     WET_OFF_PX,
     WET_ON_PX,
     wetTilesOf,
 } from "../../../../../src/front/Phaser/Game/Wander/WanderWater";
+import { WetTiles } from "../../../../../src/front/Phaser/Game/Wander/WanderWater";
+import type { Point } from "../../../../../src/front/Phaser/Game/Wander/WanderSchedule";
 
 const TILE = 32;
 const CELL = 16;
@@ -117,5 +122,74 @@ describe("shoresOf", () => {
     it("a tile between two waters is a single shore", () => {
         const two = wetTilesOf(4, 4, TILE, wholeMap, depths({ "0,2": 8, "4,2": 8 }));
         expect(shoresOf(two, TILE, free, open).filter((shore) => shore.x === 48 && shore.y === 48)).toHaveLength(1);
+    });
+});
+
+describe("updateShores", () => {
+    /** A small deterministic generator (mulberry32), so a failure can be replayed. */
+    function random(seed: number): () => number {
+        let state = seed;
+        return () => {
+            state = (state + 0x6d2b79f5) | 0;
+            let t = Math.imul(state ^ (state >>> 15), 1 | state);
+            t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+            return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+        };
+    }
+
+    it("gives the same shores as shoresOf made again over the whole map, as the water comes and goes", () => {
+        const columns = 14;
+        const rows = 11;
+        let compared = 0;
+        let walledShoreTiles = 0;
+        for (let seed = 1; seed <= 40; seed++) {
+            const next = random(seed);
+            // Taken tiles, and walls between tiles (on both sides of an edge, as TileBarriers blocks a move both ways).
+            const taken = new Set<number>();
+            for (let i = 0; i < 20; i++) taken.add(Math.floor(next() * columns * rows));
+            const walls = new Set<string>();
+            for (let i = 0; i < 40; i++) {
+                const x = Math.floor(next() * columns);
+                const y = Math.floor(next() * rows);
+                const [dx, dy] = next() < 0.5 ? [1, 0] : [0, 1];
+                walls.add(`${x},${y},${x + dx},${y + dy}`);
+                walls.add(`${x + dx},${y + dy},${x},${y}`);
+            }
+            const isFree = (tile: Point): boolean => !taken.has(tile.y * columns + tile.x);
+            const isWalled = (from: Point, to: Point): boolean => walls.has(`${from.x},${from.y},${to.x},${to.y}`);
+            let wet = new Uint8Array(columns * rows);
+            let tiles = new WetTiles(columns, rows, wet);
+            const shores = shoresByTile(tiles, TILE, isFree, isWalled);
+            for (let step = 0; step < 25; step++) {
+                // A few tiles turn wet or dry, often beside water already there (a shore that moves).
+                const after = wet.slice();
+                const turns = 1 + Math.floor(next() * 6);
+                for (let i = 0; i < turns; i++) after[Math.floor(next() * columns * rows)] ^= 1;
+                const changed: Point[] = [];
+                for (let index = 0; index < after.length; index++) {
+                    if (after[index] !== wet[index])
+                        changed.push({ x: index % columns, y: Math.floor(index / columns) });
+                }
+                wet = after;
+                tiles = new WetTiles(columns, rows, wet);
+                updateShores(shores, tiles, changed, TILE, isFree, isWalled);
+                const expected = shoresOf(tiles, TILE, isFree, isWalled);
+                expect(sortedShores(shores)).toEqual(expected);
+                compared += expected.length;
+                // Shores whose first wet neighbour is walled off: the order of the neighbours is then tested.
+                walledShoreTiles += expected.filter((shore) => {
+                    const tile = { x: (shore.x - TILE / 2) / TILE, y: (shore.y - TILE / 2) / TILE };
+                    return [
+                        { x: tile.x, y: tile.y - 1 },
+                        { x: tile.x - 1, y: tile.y },
+                        { x: tile.x + 1, y: tile.y },
+                        { x: tile.x, y: tile.y + 1 },
+                    ].some((water) => tiles.isWet(water.x, water.y) && isWalled(tile, water));
+                }).length;
+            }
+        }
+        // Enough shores, and enough beside a wall, for the comparison to mean something.
+        expect(compared).toBeGreaterThan(5000);
+        expect(walledShoreTiles).toBeGreaterThan(200);
     });
 });
