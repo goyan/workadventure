@@ -95,4 +95,39 @@ describe("SnowGround", () => {
         expect(textured.hidden).toBe(1);
         expect(ground.follow()).toBe(false);
     });
+
+    it("lays nothing again while the view reaches past the right or bottom edge of the map without moving", () => {
+        // A map of 240 x 160 cells of 32 px, seen whole and beyond when zoomed out the most.
+        const grid = OutdoorGrid.fromWalls(7680, 5120, 32, []);
+        const scene = sceneSeeing({ x: -770, y: -500, width: 9226, height: 6100 });
+        const ground = new SnowGround(scene);
+        textured.shown = [];
+        ground.draw(grid);
+        expect(textured.shown).toHaveLength(1);
+        expect(textured.shown[0].area).toEqual({ x: 0, y: 0, columns: 240, rows: 160, cell: 32 });
+        expect(ground.follow()).toBe(false);
+        expect(ground.follow()).toBe(false);
+        expect(textured.shown).toHaveLength(1);
+    });
+
+    it("at the right edge of the map, lays again only when the view leaves what was laid", () => {
+        const grid = OutdoorGrid.fromWalls(7680, 5120, 32, []);
+        const scene = sceneSeeing({ x: 7000, y: 1000, width: 1500, height: 900 });
+        const ground = new SnowGround(scene);
+        textured.shown = [];
+        ground.draw(grid);
+        expect(textured.shown).toHaveLength(1);
+        // Laid up to the edge of the map, not beyond.
+        const laid = textured.shown[0].area;
+        expect(laid.x / laid.cell + laid.columns).toBe(240);
+        expect(ground.follow()).toBe(false);
+        // A short scroll stays within what was laid.
+        Object.assign(scene.cameras.main.worldView, { x: 7032, right: 8532 });
+        expect(ground.follow()).toBe(false);
+        // Further west than the margin: laid again, around the new view.
+        Object.assign(scene.cameras.main.worldView, { x: 6400, right: 7900 });
+        expect(ground.follow()).toBe(true);
+        expect(textured.shown).toHaveLength(2);
+        expect(ground.follow()).toBe(false);
+    });
 });

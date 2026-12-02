@@ -40,13 +40,18 @@ export class SnowGround {
         const size = grid.cellSize;
         const col = Math.max(0, Math.floor(view.x / size) - MARGIN_CELLS);
         const row = Math.max(0, Math.floor(view.y / size) - MARGIN_CELLS);
+        // What is seen of the map: past its right or bottom edge there is nothing to lay. Unbounded, a view reaching
+        // past the edge (always when zoomed out the most) was never inside what was laid, and the whole mask was laid
+        // again at every image.
+        const right = Math.min(grid.cols, Math.ceil(view.right / size));
+        const bottom = Math.min(grid.rows, Math.ceil(view.bottom / size));
         const last = this.window;
         const inside =
             last &&
             col >= last.col &&
             row >= last.row &&
-            Math.ceil(view.right / size) <= last.col + last.cols &&
-            Math.ceil(view.bottom / size) <= last.row + last.rows;
+            right <= last.col + last.cols &&
+            bottom <= last.row + last.rows;
         if (inside) return false;
         const cols = Math.min(grid.cols - col, Math.ceil(view.width / size) + 2 * MARGIN_CELLS + 1);
         const rows = Math.min(grid.rows - row, Math.ceil(view.height / size) + 2 * MARGIN_CELLS + 1);
