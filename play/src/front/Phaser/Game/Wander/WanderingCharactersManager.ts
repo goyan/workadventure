@@ -1,4 +1,4 @@
-import type { LifeFire } from "@workadventure/map-editor";
+import type { EntityPrefab, LifeFire } from "@workadventure/map-editor";
 import * as Phaser from "phaser";
 import { get, type Unsubscriber } from "svelte/store";
 import { DEFAULT_LIFE_SETTINGS } from "@workadventure/map-editor";
@@ -151,10 +151,12 @@ export class WanderingCharactersManager {
     // The same shores by tile, updated only where the water changed while the rest of the map stays as it is.
     private shoresAt = new Map<number, Shore>();
     // The objects of the map as last read (where each is, what it is, on which floor): their solid rectangles and the
-    // walls of the map layer are read again only when one of them was added, moved, changed or removed.
+    // walls of the map layer are read again only when one of them was added, moved, changed or removed. This holds
+    // because an entity is given another prefab (Entity.setPrefab) and never has its prefab changed in place: a prefab
+    // changed in place would go unseen, and would need this record to be cleared.
     private entitiesSeen = new Map<
         string,
-        { entity: Entity; x: number; y: number; prefab: unknown; elevation: number }
+        { entity: Entity; x: number; y: number; prefab: EntityPrefab; elevation: number }
     >();
     private entitySolids: WanderRectangle[] | undefined;
     private entityWalls: TileBarriers | undefined;
@@ -441,6 +443,10 @@ export class WanderingCharactersManager {
 
     public destroy(): void {
         this.reconcileTimer.remove();
+        // The record of the objects holds every entity of the map.
+        this.entitiesSeen.clear();
+        this.entitySolids = undefined;
+        this.entityWalls = undefined;
         this.unsubscribeEditorMode();
         this.scene.load.off(Phaser.Loader.Events.FILE_LOAD_ERROR, this.loadErrorListener);
         for (const [sheetPath, listener] of this.sheetCompleteListeners) {
@@ -521,8 +527,9 @@ export class WanderingCharactersManager {
 
     /**
      * Feeds the pathfinding with the current collisions and walls, at most once per reconcile: the walls and the
-     * rectangles are rebuilt from every entity, the borders of the locked areas are added to the walls, and the tiles
-     * under the water of the relief are closed. Other collisions or other walls (an object placed, moved or loaded
+     * rectangles of the objects are read again only when an object changed (readEntitiesChanged), the water of the
+     * pools, the borders of the locked areas and the floors at each reconcile, and the tiles under the water of the
+     * relief are closed; when only that water changed, the shores are updated where it changed. Other collisions or other walls (an object placed, moved or loaded
      * after the characters, an area locked or unlocked) make every character compute its path again; water that
      * came or went, only the characters that walk near it.
      */
@@ -718,7 +725,8 @@ export class WanderingCharactersManager {
 
     /**
      * Whether an object of the map was added, moved, changed (another prefab, another floor) or removed since the
-     * last time: what the characters read of the objects is read again then only.
+     * last time: what the characters read of the objects is read again then only. Another prefab is told by its
+     * identity: a prefab is replaced (Entity.setPrefab), never changed in place.
      */
     private readEntitiesChanged(): boolean {
         const entities = this.scene.getGameMapFrontWrapper().getEntitiesManager().getEntities();
