@@ -115,8 +115,13 @@ export function groundPointAt(
 /**
  * Whether a point of the ground (or of the surface of its water: `dropOf`) is hidden in 3/4 by the ground south of it:
  * the south rim of a hollow drawn over the floor behind it, or a mount drawn over the ground north of it. A ground
- * further south hides it when it is drawn as high or higher on the screen; it can only be between the point and
- * as far south of where the point is drawn as the highest ground (and its water) of the map rises (riseOf).
+ * further south hides it when it is drawn as high or higher on the screen. The search stops where nothing further
+ * south can rise that high: as far as the ground and the water of the cells of the column of the point rise
+ * (nearRiseOf), never further than the highest ground of the map and its deepest water (riseOf).
+ * This bound holds only when `dropOf(x, y)` is `shiftOfHeight` of the ground plus the water read between the centres of
+ * the cells (bilinearly, as surfaceDropIn34: heightAtPoint and waterDepthAtPoint), and `waterOfCell`, when given, is
+ * the water of each cell that reading uses. A `dropOf` that reads anything else (another blend, a lift of its own)
+ * could make a point visible that is hidden.
  */
 export function hiddenBehindRim(
     terrain: TerrainData | undefined,

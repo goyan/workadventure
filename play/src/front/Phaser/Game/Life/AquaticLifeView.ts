@@ -25,7 +25,7 @@ const HIDDEN_CHECK_MS = 100;
  * The period of the checks of an animal its turn falls in: the periods of HIDDEN_CHECK_MS, each animal's shifted by
  * its own share of one (spread by its number), so that its check comes again once each period.
  */
-export function hiddenCheckTurn(id: number, now: number): number {
+function hiddenCheckTurn(id: number, now: number): number {
     const shift = ((id * 37) % 100) / 100;
     return Math.floor(now / HIDDEN_CHECK_MS + shift);
 }
