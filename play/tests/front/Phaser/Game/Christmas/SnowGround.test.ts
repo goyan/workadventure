@@ -121,13 +121,47 @@ describe("SnowGround", () => {
         const laid = textured.shown[0].area;
         expect(laid.x / laid.cell + laid.columns).toBe(240);
         expect(ground.follow()).toBe(false);
-        // A short scroll stays within what was laid.
+        // A short scroll east, then west (less than the margin of 6 cells), stays within what was laid.
         Object.assign(scene.cameras.main.worldView, { x: 7032, right: 8532 });
+        expect(ground.follow()).toBe(false);
+        Object.assign(scene.cameras.main.worldView, { x: 6900, right: 8400 });
         expect(ground.follow()).toBe(false);
         // Further west than the margin: laid again, around the new view.
         Object.assign(scene.cameras.main.worldView, { x: 6400, right: 7900 });
         expect(ground.follow()).toBe(true);
         expect(textured.shown).toHaveLength(2);
         expect(ground.follow()).toBe(false);
+    });
+
+    it("keeps what was laid while the view moves less than the margin to the west or the north", () => {
+        // Inside a map of 100 x 100 cells of 32 px, far from its edges.
+        const grid = OutdoorGrid.fromWalls(3200, 3200, 32, []);
+        const scene = sceneSeeing({ x: 1600, y: 1600, width: 640, height: 480 });
+        const ground = new SnowGround(scene);
+        textured.shown = [];
+        ground.draw(grid);
+        expect(textured.shown).toHaveLength(1);
+        // Laid 6 cells around the view: from cell 44.
+        expect(textured.shown[0].area.x).toBe(44 * 32);
+        expect(textured.shown[0].area.y).toBe(44 * 32);
+        // Two cells west, then two cells north: still within what was laid.
+        Object.assign(scene.cameras.main.worldView, { x: 1536, right: 2176 });
+        expect(ground.follow()).toBe(false);
+        Object.assign(scene.cameras.main.worldView, { y: 1536, bottom: 2016 });
+        expect(ground.follow()).toBe(false);
+        // One cell from the edge of what was laid, on both sides: the cells beside the view are still laid.
+        Object.assign(scene.cameras.main.worldView, {
+            x: 45 * 32,
+            right: 45 * 32 + 640,
+            y: 45 * 32,
+            bottom: 45 * 32 + 480,
+        });
+        expect(ground.follow()).toBe(false);
+        expect(textured.shown).toHaveLength(1);
+        // One cell further west, on the edge: laid again, around the new view.
+        Object.assign(scene.cameras.main.worldView, { x: 44 * 32, right: 44 * 32 + 640 });
+        expect(ground.follow()).toBe(true);
+        expect(textured.shown).toHaveLength(2);
+        expect(textured.shown[1].area.x).toBe(38 * 32);
     });
 });
