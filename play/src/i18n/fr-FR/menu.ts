@@ -328,7 +328,7 @@ const menu: DeepPartial<Translation["menu"]> = {
                 title: "Images par seconde",
                 limit: "{fps} max",
                 unlimited: "Sans limite",
-                hint: "Moins d'images ménage le processeur et la batterie.",
+                hint: "Moins d'images ménage le processeur et la batterie. Sur un écran à 90 ou 144 Hz, « Sans limite » donne un mouvement plus régulier.",
                 slowWhenUnfocused: "Ralentir quand WA n'est pas au premier plan",
                 slowWhenUnfocusedHint:
                     "Quand une autre fenêtre est au premier plan, le jeu passe à 10 images par seconde.",

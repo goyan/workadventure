@@ -77,11 +77,12 @@ export interface FrameRateTarget {
 
 /**
  * Keeps the rate of the game to the limit chosen, and to UNFOCUSED_FRAMES_PER_SECOND while the window is shown but
- * not in front (unless `slowWhenUnfocused` is off): `document.hasFocus()` is read, which stays true while the focus is in an iframe of the page (a
- * co-website, a video call), when the window itself gets a `blur`. When the iframe that held the focus is removed (a
- * co-website closed from inside), the page is left without the focus while its window is still in front: it is taken as
- * focused until the focus comes back to it. A hidden page is left without a limit, as before: the browser no longer
- * draws it, and the game is paused by Phaser.
+ * not in front (unless `slowWhenUnfocused` is off). `document.hasFocus()` is read: it stays true while the focus is in
+ * an iframe of the page (a co-website, a video call), when the window itself gets a `blur`. Not Stores/FocusStore,
+ * which follows the `blur` of the window and so turns false in a co-website.
+ * When the iframe that held the focus is removed (a co-website closed from inside), the page is left without the focus
+ * while its window is still in front: it is taken as focused until the focus comes back to it. A hidden page is left
+ * without a limit, as before: the browser no longer draws it, and the game is paused by Phaser.
  * Returns a function that stops it.
  */
 export function startFrameRateControl(

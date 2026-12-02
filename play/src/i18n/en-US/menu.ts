@@ -313,7 +313,7 @@ const menu: BaseTranslation = {
                 title: "Frames per second",
                 limit: "{fps:number} max",
                 unlimited: "No limit",
-                hint: "Fewer frames spare the processor and the battery.",
+                hint: "Fewer frames spare the processor and the battery. On a 90 or 144 Hz screen, 'No limit' gives a smoother movement.",
                 slowWhenUnfocused: "Slow down when WA is not in front",
                 slowWhenUnfocusedHint: "While another window is in front, the game runs at 10 frames per second.",
             },
