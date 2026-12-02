@@ -30,7 +30,8 @@ export function framesPerSecondOf(limit: FrameRateLimit, unfocused: boolean): nu
 /**
  * Lets through the frames of the browser that step the game, at most `framesPerSecond` a second. The time of the frames
  * let aside is not lost: the next step is given all the time since the last one, so the game moves as far as before,
- * in fewer steps. A frame late does not make the next ones come early (no catching up).
+ * in fewer steps. A frame late does not make the next ones come early (no catching up), and a frame a little early
+ * sets the next ones from it (no drift).
  */
 export class FrameGate {
     private framesPerSecond = 0;
@@ -58,8 +59,10 @@ export class FrameGate {
             if (time < this.nextAt - EARLY_FRAME_MS) return undefined;
             const interval = 1000 / this.framesPerSecond;
             const next = this.nextAt + interval;
-            // Behind (a long frame, or the first one): the next step a whole interval from now.
-            this.nextAt = next > time ? next : time + interval;
+            // Early (a screen a little faster than the limit): the next step an interval from this frame, or the
+            // advance would build up until a frame is let aside (a step of 33 ms at 60). Behind (a long frame, or the
+            // first one): an interval from now too, without catching up. On time: the next one an interval later.
+            this.nextAt = time < this.nextAt || next <= time ? time + interval : next;
         }
         const stepped = this.pending;
         this.pending = 0;

@@ -43,12 +43,22 @@ describe("FrameGate", () => {
         for (const delta of steps.slice(1)) expect(delta).toBeCloseTo(1000 / 60, 0);
     });
 
-    it("steps 60 times a second on a 144 Hz screen, two or three of its frames apart", () => {
+    it("steps at every frame of a screen a little faster than 60 Hz limited to 60, never letting one aside", () => {
+        for (const hertz of [60.05, 60.3, 61]) {
+            const gate = new FrameGate();
+            gate.setFramesPerSecond(60);
+            const frames = Math.round(hertz * 60);
+            // A minute of frames: none let aside (a step of 33 ms).
+            expect(stepsOf(gate, hertz, frames), `${hertz} Hz`).toHaveLength(frames);
+        }
+    });
+
+    it("steps about 60 times a second on a 144 Hz screen, two or three of its frames apart", () => {
         const gate = new FrameGate();
         gate.setFramesPerSecond(60);
         const steps = stepsOf(gate, 144, 1440);
         expect(steps.length).toBeGreaterThanOrEqual(598);
-        expect(steps.length).toBeLessThanOrEqual(602);
+        expect(steps.length).toBeLessThanOrEqual(625);
         for (const delta of steps.slice(1)) expect(delta).toBeGreaterThan(13);
     });
 
