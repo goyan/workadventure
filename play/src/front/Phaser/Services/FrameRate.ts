@@ -5,15 +5,26 @@ export const FRAME_RATE_LIMITS = ["30", "60", "unlimited"] as const;
 export type FrameRateLimit = (typeof FRAME_RATE_LIMITS)[number];
 export const DEFAULT_FRAME_RATE_LIMIT: FrameRateLimit = "60";
 
+/** Images a second while the window is shown but another window (or another application) has the focus. */
+export const UNFOCUSED_FRAMES_PER_SECOND = 10;
+
 /**
  * How early a frame of the browser may come and still step the game. The frames of the browser come at the rate of the
  * screen, a little early or late: on a 120 Hz screen limited to 60, two of its frames make 16.66 ms, not 16.67.
  */
 const EARLY_FRAME_MS = 2;
 
-/** The images a second the game is stepped at (0: as often as the browser draws): the limit chosen. */
-export function framesPerSecondOf(limit: FrameRateLimit): number {
-    return limit === "unlimited" ? 0 : Number(limit);
+/** How often the focus is read again: no event tells the window when the focus goes from another window to an iframe. */
+const FOCUS_CHECK_MS = 500;
+
+/**
+ * The images a second the game is stepped at (0: as often as the browser draws): the limit chosen, or fewer while the
+ * player looks at another window.
+ */
+export function framesPerSecondOf(limit: FrameRateLimit, unfocused: boolean): number {
+    const chosen = limit === "unlimited" ? 0 : Number(limit);
+    if (!unfocused) return chosen;
+    return chosen === 0 ? UNFOCUSED_FRAMES_PER_SECOND : Math.min(chosen, UNFOCUSED_FRAMES_PER_SECOND);
 }
 
 /**
@@ -62,7 +73,11 @@ export interface FrameRateTarget {
 }
 
 /**
- * Keeps the rate of the game to the limit chosen. A hidden page is left without a limit, as before: the browser no longer
+ * Keeps the rate of the game to the limit chosen, and to UNFOCUSED_FRAMES_PER_SECOND while the window is shown but
+ * not in front: `document.hasFocus()` is read, which stays true while the focus is in an iframe of the page (a
+ * co-website, a video call), when the window itself gets a `blur`. When the iframe that held the focus is removed (a
+ * co-website closed from inside), the page is left without the focus while its window is still in front: it is taken as
+ * focused until the focus comes back to it. A hidden page is left without a limit, as before: the browser no longer
  * draws it, and the game is paused by Phaser.
  * Returns a function that stops it.
  */
@@ -73,19 +88,46 @@ export function startFrameRateControl(
 ): () => void {
     const doc = win.document;
     let chosen: FrameRateLimit = DEFAULT_FRAME_RATE_LIMIT;
+    // The iframe that held the focus at the last reading, and whether it was removed while holding it.
+    let focusedFrame: Element | undefined;
+    let orphaned = false;
+    const unfocused = (): boolean => {
+        if (doc.hasFocus()) {
+            orphaned = false;
+            const active = doc.activeElement;
+            focusedFrame = active?.tagName === "IFRAME" ? active : undefined;
+            return false;
+        }
+        if (focusedFrame && !focusedFrame.isConnected) orphaned = true;
+        focusedFrame = undefined;
+        return !orphaned;
+    };
     const apply = (): void => {
         // Hidden: no limit, as before (the boot of a window opened in the background is clocked by hand, see
         // BackgroundBootPump).
         const visible = doc.visibilityState === "visible";
-        target.setFramesPerSecond(visible ? framesPerSecondOf(chosen) : 0);
+        target.setFramesPerSecond(visible ? framesPerSecondOf(chosen, unfocused()) : 0);
     };
     const unsubscribe = limit.subscribe((value) => {
         chosen = value;
         apply();
     });
+    // The focus moves after the blur of the window (into an iframe, for instance): read once it has.
+    let pendingBlur: ReturnType<typeof setTimeout> | undefined;
+    const onBlur = (): void => {
+        clearTimeout(pendingBlur);
+        pendingBlur = setTimeout(apply, 0);
+    };
+    win.addEventListener("focus", apply);
+    win.addEventListener("blur", onBlur);
     doc.addEventListener("visibilitychange", apply);
+    const check = setInterval(apply, FOCUS_CHECK_MS);
     return () => {
         unsubscribe();
+        clearTimeout(pendingBlur);
+        clearInterval(check);
+        win.removeEventListener("focus", apply);
+        win.removeEventListener("blur", onBlur);
         doc.removeEventListener("visibilitychange", apply);
     };
 }

@@ -328,7 +328,7 @@ const menu: DeepPartial<Translation["menu"]> = {
                 title: "Images par seconde",
                 limit: "{fps} max",
                 unlimited: "Sans limite",
-                hint: "Moins d'images ménage le processeur et la batterie.",
+                hint: "Moins d'images ménage le processeur et la batterie. Quand une autre fenêtre est au premier plan, le jeu passe à 10 images par seconde.",
             },
         },
         effects: {

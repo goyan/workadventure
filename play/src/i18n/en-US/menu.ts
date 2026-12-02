@@ -313,7 +313,7 @@ const menu: BaseTranslation = {
                 title: "Frames per second",
                 limit: "{fps:number} max",
                 unlimited: "No limit",
-                hint: "Fewer frames spare the processor and the battery.",
+                hint: "Fewer frames spare the processor and the battery. While another window is in front, the game runs at 10 frames per second.",
             },
         },
         effects: {

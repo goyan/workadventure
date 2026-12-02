@@ -22,10 +22,13 @@ function stepsOf(gate: FrameGate, hertz: number, frames: number, start = 1000): 
 }
 
 describe("framesPerSecondOf", () => {
-    it("is the limit chosen", () => {
-        expect(framesPerSecondOf("60")).toBe(60);
-        expect(framesPerSecondOf("30")).toBe(30);
-        expect(framesPerSecondOf("unlimited")).toBe(0);
+    it("is the limit chosen in front, and 10 a second while another window is in front", () => {
+        expect(framesPerSecondOf("60", false)).toBe(60);
+        expect(framesPerSecondOf("30", false)).toBe(30);
+        expect(framesPerSecondOf("unlimited", false)).toBe(0);
+        expect(framesPerSecondOf("60", true)).toBe(10);
+        expect(framesPerSecondOf("30", true)).toBe(10);
+        expect(framesPerSecondOf("unlimited", true)).toBe(10);
     });
 });
 
@@ -107,6 +110,7 @@ describe("FrameGate", () => {
 describe("startFrameRateControl", () => {
     let hasFocus = true;
     let visibility: DocumentVisibilityState = "visible";
+    let activeElement: { tagName: string; isConnected: boolean } | null = null;
     let win: Window;
     let rates: number[];
     const target = { setFramesPerSecond: (framesPerSecond: number) => rates.push(framesPerSecond) };
@@ -115,12 +119,14 @@ describe("startFrameRateControl", () => {
         vi.useFakeTimers();
         hasFocus = true;
         visibility = "visible";
+        activeElement = null;
         rates = [];
         const windowEvents = new EventTarget();
         const documentEvents = new EventTarget();
         // Read at each call, as the browser's (Object.assign would copy the value of a getter once).
         const doc = Object.defineProperties(documentEvents, {
             hasFocus: { value: () => hasFocus },
+            activeElement: { get: () => activeElement },
             visibilityState: { get: () => visibility },
         });
         win = Object.assign(windowEvents, { document: doc }) as unknown as Window;
@@ -141,6 +147,81 @@ describe("startFrameRateControl", () => {
         stop();
     });
 
+    it("goes to 10 a second when another window has the focus, and back when the window has it again", () => {
+        const limit = writable<FrameRateLimit>("60");
+        const stop = startFrameRateControl(target, limit, win);
+        hasFocus = false;
+        win.dispatchEvent(new Event("blur"));
+        vi.advanceTimersByTime(0);
+        expect(rates.at(-1)).toBe(10);
+        hasFocus = true;
+        win.dispatchEvent(new Event("focus"));
+        expect(rates.at(-1)).toBe(60);
+        stop();
+    });
+
+    it("keeps the limit when the focus goes into an iframe of the page (a co-website): the page still has the focus", () => {
+        const limit = writable<FrameRateLimit>("60");
+        const stop = startFrameRateControl(target, limit, win);
+        // The window gets a blur, but the focus is in one of its iframes: document.hasFocus() stays true.
+        win.dispatchEvent(new Event("blur"));
+        vi.advanceTimersByTime(1000);
+        expect(rates.every((rate) => rate === 60)).toBe(true);
+        stop();
+    });
+
+    it("sees the focus come back without an event (from another window straight into an iframe of the page)", () => {
+        const limit = writable<FrameRateLimit>("60");
+        const stop = startFrameRateControl(target, limit, win);
+        hasFocus = false;
+        win.dispatchEvent(new Event("blur"));
+        vi.advanceTimersByTime(0);
+        expect(rates.at(-1)).toBe(10);
+        hasFocus = true;
+        vi.advanceTimersByTime(500);
+        expect(rates.at(-1)).toBe(60);
+        stop();
+    });
+
+    it("keeps the limit when the iframe that held the focus is removed, until the focus comes back", () => {
+        const limit = writable<FrameRateLimit>("60");
+        const stop = startFrameRateControl(target, limit, win);
+        // The focus in a co-website.
+        const frame = { tagName: "IFRAME", isConnected: true };
+        activeElement = frame;
+        win.dispatchEvent(new Event("blur"));
+        vi.advanceTimersByTime(0);
+        expect(rates.at(-1)).toBe(60);
+        // The co-website closed from inside: the page is left without the focus, its window still in front.
+        frame.isConnected = false;
+        activeElement = null;
+        hasFocus = false;
+        vi.advanceTimersByTime(1000);
+        expect(rates.every((rate) => rate === 60)).toBe(true);
+        // A click on the map gives the page the focus; another window in front then slows it down as usual.
+        hasFocus = true;
+        win.dispatchEvent(new Event("focus"));
+        hasFocus = false;
+        win.dispatchEvent(new Event("blur"));
+        vi.advanceTimersByTime(0);
+        expect(rates.at(-1)).toBe(10);
+        stop();
+    });
+
+    it("slows down when another window is in front while the focus was in an iframe (the iframe still there)", () => {
+        const limit = writable<FrameRateLimit>("60");
+        const stop = startFrameRateControl(target, limit, win);
+        activeElement = { tagName: "IFRAME", isConnected: true };
+        win.dispatchEvent(new Event("blur"));
+        vi.advanceTimersByTime(0);
+        expect(rates.at(-1)).toBe(60);
+        // Another application in front: no event in the page, read at the next check.
+        hasFocus = false;
+        vi.advanceTimersByTime(500);
+        expect(rates.at(-1)).toBe(10);
+        stop();
+    });
+
     it("leaves a hidden page without a limit, as before: the browser no longer draws it", () => {
         const limit = writable<FrameRateLimit>("60");
         const stop = startFrameRateControl(target, limit, win);
@@ -155,13 +236,14 @@ describe("startFrameRateControl", () => {
         stop();
     });
 
-    it("stops following the limit and the page once stopped", () => {
+    it("stops reading the focus once stopped", () => {
         const limit = writable<FrameRateLimit>("60");
         const stop = startFrameRateControl(target, limit, win);
         stop();
         const count = rates.length;
-        visibility = "hidden";
-        win.document.dispatchEvent(new Event("visibilitychange"));
+        hasFocus = false;
+        win.dispatchEvent(new Event("blur"));
+        vi.advanceTimersByTime(2000);
         limit.set("30");
         expect(rates).toHaveLength(count);
     });
