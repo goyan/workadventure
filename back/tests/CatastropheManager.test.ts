@@ -16,10 +16,11 @@ import {
     METEOR_FALL_MS,
     METEORS_PER_ROOM,
     SLEIGH_MARGIN_PX,
+    SLEIGH_MAX_MS,
     SLEIGH_MIN_MS,
+    SLEIGH_PLANNED_WINDOW_MS,
     SLEIGH_TELL_MS,
     SLEIGH_AGAIN_MAX_MS,
-    SLEIGH_PLANNED_WINDOW_MS,
     SLEIGH_AGAIN_MIN_MS,
     SLEIGH_WEATHER_CHECK_MS,
     TSUNAMI_BACKWASH_MS,
@@ -1059,13 +1060,66 @@ describe("CatastropheManager, the planned sleighs", () => {
         manager.stop();
     });
 
-    it("loses a slot whose window ended while a sleigh flew, and skips one passed before the room existed", () => {
+    it("loses a slot whose window ended while a sleigh flew", () => {
+        // A clock of its own: the sleigh of a player flies at the end of the window and goes on past it.
+        const sent: CatastropheMessage[] = [];
+        const room = {
+            sendSubMessageToRoom: (message: SubToPusherRoomMessage): void => {
+                if (message.message?.$case === "catastropheMessage") sent.push(message.message.catastropheMessage);
+            },
+        };
+        let now = NINE;
+        const manager = new CatastropheManager(
+            room,
+            () => MAP,
+            () => undefined,
+            () => undefined,
+            () => now,
+        );
+        // A player's sleigh begins just before the window ends, and flies past it.
+        now = NINE + SLEIGH_PLANNED_WINDOW_MS - 1000;
+        expect(manager.request(1, CatastropheKind.CATASTROPHE_SLEIGH, -1, -1, 0, true)).toBe(true);
+        now += 500;
+        manager.watchPlannedSleighs();
+        expect(flights(sent)).toBe(1);
+        // It left once the window is over: the slot is lost.
+        now += SLEIGH_MAX_MS;
+        manager.watchPlannedSleighs();
+        expect(flights(sent)).toBe(1);
+        manager.stop();
+    });
+
+    it("skips a slot passed before the room existed", () => {
         const late = harness();
         vi.setSystemTime(NINE + SLEIGH_PLANNED_WINDOW_MS + 1000);
         late.manager.plannedSleighsWith();
         vi.advanceTimersByTime(SLEIGH_WEATHER_CHECK_MS);
         expect(flights(late.sent)).toBe(0);
         late.manager.stop();
+    });
+
+    it("flies for two slots one after the other", () => {
+        const { manager, sent } = harness();
+        vi.setSystemTime(Date.parse("2026-12-03T10:59:00Z"));
+        manager.plannedSleighsWith();
+        // 12:00 Paris, then 13:30 Paris.
+        vi.advanceTimersByTime(2 * 60_000);
+        expect(flights(sent)).toBe(1);
+        vi.advanceTimersByTime(90 * 60_000);
+        expect(flights(sent)).toBe(2);
+        manager.stop();
+    });
+
+    it("flies on the first of December at 9:00 and on the 31st at 18:00, Paris time", () => {
+        // 1 December 2026 is a Tuesday and 31 December a Thursday.
+        for (const iso of ["2026-12-01T07:59:30Z", "2026-12-31T16:59:30Z"]) {
+            const { manager, sent } = harness();
+            vi.setSystemTime(Date.parse(iso));
+            manager.plannedSleighsWith();
+            vi.advanceTimersByTime(SLEIGH_WEATHER_CHECK_MS);
+            expect(flights(sent)).toBe(1);
+            manager.stop();
+        }
     });
 
     it("does not fly on a weekend or outside December", () => {

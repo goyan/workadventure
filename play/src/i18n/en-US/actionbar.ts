@@ -549,7 +549,7 @@ const actionbar = {
         },
         sleigh: "Father Christmas",
         sleighHelp:
-            "A sleigh pulled by six reindeer flies across the map, from one edge to the other, high over the roofs, with its shadow on the ground and a trail of sparkles. The whole room sees it pass at the same place, in 15 to 25 seconds, and hears its bells, louder as it passes near their avatar (at the weather volume). It flies over the place you are looking at; the server chooses its way. It also flies by itself on snowy nights, and, in December, from Monday to Friday at 9:00, 12:00, 1:30 pm, 2:00 pm and 6:00 pm (Paris time), whatever the weather. Nothing moves on the ground.",
+            "A sleigh pulled by six reindeer flies across the map, from one edge to the other, high over the roofs, with its shadow on the ground and a trail of sparkles. The whole room sees it pass at the same place, in 15 to 25 seconds, and hears its bells, louder as it passes near their avatar (at the weather volume). It flies over the place you are looking at; the server chooses its way. It also flies by itself on snowy nights, and, in December, from Monday to Friday at 9:00, 12:00, 13:30, 14:00 and 18:00 (Paris time), whatever the weather. Nothing moves on the ground.",
         sleighStart: "Send the sleigh",
         sleighGoing: "The sleigh is passing: {seconds} s left",
         zombies: "Zombies",

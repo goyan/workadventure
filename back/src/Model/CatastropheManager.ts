@@ -26,9 +26,9 @@ import {
     METEOR_FALL_MS,
     meteorShape,
     METEORS_PER_ROOM,
+    plannedSleighDue,
     SLEIGH_AGAIN_MAX_MS,
     SLEIGH_AGAIN_MIN_MS,
-    plannedSleighDue,
     SLEIGH_TELL_MS,
     SLEIGH_WEATHER_CHECK_MS,
     sleighCrossing,
@@ -995,7 +995,13 @@ export class CatastropheManager {
      */
     public plannedSleighsWith(): void {
         if (this.plannedTimer || this.stopped) return;
-        this.plannedTimer = setInterval(() => this.watchPlannedSleighs(), SLEIGH_WEATHER_CHECK_MS);
+        this.plannedTimer = setInterval(() => {
+            try {
+                this.watchPlannedSleighs();
+            } catch (error) {
+                console.error("The planned sleighs of the room could not be watched", error);
+            }
+        }, SLEIGH_WEATHER_CHECK_MS);
         // The clock must never keep the process alive.
         this.plannedTimer.unref?.();
         this.watchPlannedSleighs();

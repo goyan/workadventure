@@ -3,6 +3,7 @@ import { rainRateAt } from "../Weather/RainRate";
 import type { RealWeatherSlot } from "../Weather/RealWeather";
 import { snowShareOf } from "../Weather/Precipitation";
 import type { PrecipitationAir } from "../Weather/Precipitation";
+import { placeCalendar } from "../Weather/SeasonClock";
 import { isDaylightAt } from "../Weather/SunPosition";
 
 /**
@@ -56,8 +57,6 @@ export function snowyNightAt(
     return rainRateAt(settings, epoch, slots) > 0 && snowShareOf(air) >= SLEIGH_SNOW_SHARE;
 }
 
-/** The timezone of the planned passages: the team lives there, whatever the timezone of the server. */
-export const SLEIGH_TIME_ZONE = "Europe/Paris";
 /** The month of the planned passages (December, 1 to 12), and the hours of the day they happen at (Paris time). */
 export const SLEIGH_PLANNED_MONTH = 12;
 export const SLEIGH_PLANNED_TIMES: readonly { hour: number; minute: number }[] = [
@@ -70,41 +69,6 @@ export const SLEIGH_PLANNED_TIMES: readonly { hour: number; minute: number }[] =
 /** A planned passage still counts this long after its hour (ms): a sleigh flying then is awaited, a later room skips it. */
 export const SLEIGH_PLANNED_WINDOW_MS = 5 * 60_000;
 
-const parisFormat = new Intl.DateTimeFormat("en-US", {
-    timeZone: SLEIGH_TIME_ZONE,
-    hourCycle: "h23",
-    year: "numeric",
-    month: "numeric",
-    day: "numeric",
-    weekday: "short",
-    hour: "numeric",
-    minute: "numeric",
-});
-
-interface ParisClock {
-    year: number;
-    month: number;
-    day: number;
-    /** 1 (Monday) to 7 (Sunday). */
-    weekday: number;
-    hour: number;
-    minute: number;
-}
-
-function parisClockAt(epoch: number): ParisClock {
-    const parts: Record<string, string> = {};
-    for (const part of parisFormat.formatToParts(new Date(epoch))) parts[part.type] = part.value;
-    const weekday = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].indexOf(parts.weekday) + 1;
-    return {
-        year: Number(parts.year),
-        month: Number(parts.month),
-        day: Number(parts.day),
-        weekday,
-        hour: Number(parts.hour),
-        minute: Number(parts.minute),
-    };
-}
-
 /**
  * The latest planned passage of the sleigh that began at or before an instant (ms), as the instant it began at: the
  * weekdays (Monday to Friday) of December, at the hours of SLEIGH_PLANNED_TIMES in Paris time, whatever the weather
@@ -113,8 +77,12 @@ function parisClockAt(epoch: number): ParisClock {
  */
 export function plannedSleighSlotAt(epoch: number): number | undefined {
     if (!Number.isFinite(epoch)) return undefined;
-    const clock = parisClockAt(epoch);
-    if (clock.month !== SLEIGH_PLANNED_MONTH || clock.weekday > 5) return undefined;
+    // Paris time (the calendar of a map without a place).
+    const clock = placeCalendar(new Date(epoch));
+    if (clock.month !== SLEIGH_PLANNED_MONTH) return undefined;
+    // 0 (Sunday) to 6 (Saturday): Monday to Friday only.
+    const weekday = new Date(Date.UTC(clock.year, clock.month - 1, clock.date)).getUTCDay();
+    if (weekday < 1 || weekday > 5) return undefined;
     const minuteOfDay = clock.hour * 60 + clock.minute;
     let latest: { hour: number; minute: number } | undefined;
     for (const time of SLEIGH_PLANNED_TIMES) {
@@ -123,8 +91,8 @@ export function plannedSleighSlotAt(epoch: number): number | undefined {
     if (!latest) return undefined;
     // Paris time of that minute read as UTC, against the real instant of the minute: the offset of Paris right now.
     const wholeMinute = Math.floor(epoch / 60_000) * 60_000;
-    const offset = Date.UTC(clock.year, clock.month - 1, clock.day, clock.hour, clock.minute) - wholeMinute;
-    return Date.UTC(clock.year, clock.month - 1, clock.day, latest.hour, latest.minute) - offset;
+    const offset = Date.UTC(clock.year, clock.month - 1, clock.date, clock.hour, clock.minute) - wholeMinute;
+    return Date.UTC(clock.year, clock.month - 1, clock.date, latest.hour, latest.minute) - offset;
 }
 
 /**
