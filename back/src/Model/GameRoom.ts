@@ -479,6 +479,8 @@ export class GameRoom implements BrothersFinder {
         groundParts.fireConditions = fireConditions;
         // The sleigh flies over the map by itself on snowy nights.
         catastrophes.snowyNightWith(gameRoom.isSnowyNight.bind(gameRoom));
+        // It also flies on schedule on the weekdays of December, whatever the weather.
+        catastrophes.plannedSleighsWith();
         // The ice that gives way under a player is the ice the meadow keeps, broken as by a comet.
         catastrophes.breakIceWith(ground.shatter.bind(ground));
         catastrophes.calmWith(ground.calm.bind(ground));

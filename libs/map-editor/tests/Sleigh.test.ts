@@ -8,6 +8,9 @@ import {
     sleighCrossing,
     sleighDurationMs,
     sleighOf,
+    plannedSleighDue,
+    plannedSleighSlotAt,
+    SLEIGH_PLANNED_WINDOW_MS,
     snowyNightAt,
 } from "../src/Catastrophe/Sleigh";
 import { WeatherType } from "../src/types";
@@ -124,5 +127,71 @@ describe("Sleigh", () => {
         expect(snowyNightAt(snowing, night, undefined, undefined)).toBe(false);
         expect(snowyNightAt({ ...snowing, weather: WeatherType.Clear }, night, undefined, cold)).toBe(false);
         expect(snowyNightAt(snowing, Number.NaN, undefined, cold)).toBe(false);
+    });
+});
+
+describe("Planned passages of the sleigh", () => {
+    // 2026-12-03 is a Thursday; Paris is UTC+1 in December.
+    const at = (iso: string): number => Date.parse(iso);
+
+    it("begins at 9:00, 12:00, 13:30, 14:00 and 18:00 Paris time on a weekday of December", () => {
+        const slots = [
+            ["2026-12-03T08:00:00Z", "2026-12-03T08:00:00Z"],
+            ["2026-12-03T11:00:00Z", "2026-12-03T11:00:00Z"],
+            ["2026-12-03T12:30:00Z", "2026-12-03T12:30:00Z"],
+            ["2026-12-03T13:00:00Z", "2026-12-03T13:00:00Z"],
+            ["2026-12-03T17:00:00Z", "2026-12-03T17:00:00Z"],
+        ];
+        for (const [instant, slot] of slots) expect(plannedSleighSlotAt(at(instant))).toBe(at(slot));
+    });
+
+    it("reads Paris time, not UTC: 8:00 UTC is 9:00 in Paris, 7:59 UTC is before the first slot", () => {
+        expect(plannedSleighSlotAt(at("2026-12-03T07:59:59Z"))).toBeUndefined();
+        expect(plannedSleighSlotAt(at("2026-12-03T08:00:00Z"))).toBe(at("2026-12-03T08:00:00Z"));
+        // 17:30 UTC is 18:30 in Paris: the 18:00 slot (17:00 UTC), not a 17:00 Paris one.
+        expect(plannedSleighSlotAt(at("2026-12-03T17:30:00Z"))).toBe(at("2026-12-03T17:00:00Z"));
+    });
+
+    it("keeps the latest slot until the next, and none before 9:00", () => {
+        expect(plannedSleighSlotAt(at("2026-12-03T10:00:00Z"))).toBe(at("2026-12-03T08:00:00Z"));
+        expect(plannedSleighSlotAt(at("2026-12-03T12:29:59Z"))).toBe(at("2026-12-03T11:00:00Z"));
+        expect(plannedSleighSlotAt(at("2026-12-03T12:30:00Z"))).toBe(at("2026-12-03T12:30:00Z"));
+        expect(plannedSleighSlotAt(at("2026-12-03T22:30:00Z"))).toBe(at("2026-12-03T17:00:00Z"));
+    });
+
+    it("skips weekends", () => {
+        // 2026-12-05 and 2026-12-06 are a Saturday and a Sunday; Friday 4th and Monday 7th are weekdays.
+        expect(plannedSleighSlotAt(at("2026-12-05T11:00:00Z"))).toBeUndefined();
+        expect(plannedSleighSlotAt(at("2026-12-06T11:00:00Z"))).toBeUndefined();
+        expect(plannedSleighSlotAt(at("2026-12-04T11:00:00Z"))).toBe(at("2026-12-04T11:00:00Z"));
+        expect(plannedSleighSlotAt(at("2026-12-07T11:00:00Z"))).toBe(at("2026-12-07T11:00:00Z"));
+    });
+
+    it("flies only in December, by the Paris calendar", () => {
+        expect(plannedSleighSlotAt(at("2026-11-30T11:00:00Z"))).toBeUndefined();
+        expect(plannedSleighSlotAt(at("2027-01-04T11:00:00Z"))).toBeUndefined();
+        // 23:30 UTC on 30 November is already 1 December in Paris (a Tuesday): the 18:00 slot of that day is not over
+        // yet, but the day has no slot before 9:00.
+        expect(plannedSleighSlotAt(at("2026-11-30T23:30:00Z"))).toBeUndefined();
+        // Friday 25 December is a weekday: no special rule for public holidays.
+        expect(plannedSleighSlotAt(at("2026-12-25T11:00:00Z"))).toBe(at("2026-12-25T11:00:00Z"));
+        // 31 December 23:30 UTC is 1 January in Paris.
+        expect(plannedSleighSlotAt(at("2026-12-31T23:30:00Z"))).toBeUndefined();
+    });
+
+    it("ignores an instant that is not a number", () => {
+        expect(plannedSleighSlotAt(Number.NaN)).toBeUndefined();
+    });
+
+    it("is due from the slot until its window ends, once", () => {
+        const slot = at("2026-12-03T11:00:00Z");
+        expect(plannedSleighDue(slot - 1, undefined)).toBeUndefined();
+        expect(plannedSleighDue(slot, undefined)).toBe(slot);
+        expect(plannedSleighDue(slot + SLEIGH_PLANNED_WINDOW_MS, undefined)).toBe(slot);
+        expect(plannedSleighDue(slot + SLEIGH_PLANNED_WINDOW_MS + 1, undefined)).toBeUndefined();
+        // Flown already: not again, but the next slot is due.
+        expect(plannedSleighDue(slot + 1000, slot)).toBeUndefined();
+        const next = at("2026-12-03T12:30:00Z");
+        expect(plannedSleighDue(next, slot)).toBe(next);
     });
 });

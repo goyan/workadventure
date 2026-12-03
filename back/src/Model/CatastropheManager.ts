@@ -28,6 +28,7 @@ import {
     METEORS_PER_ROOM,
     SLEIGH_AGAIN_MAX_MS,
     SLEIGH_AGAIN_MIN_MS,
+    plannedSleighDue,
     SLEIGH_TELL_MS,
     SLEIGH_WEATHER_CHECK_MS,
     sleighCrossing,
@@ -230,6 +231,9 @@ export class CatastropheManager {
     /** Whether the sleigh already flew for the snowy night under way, and when it flies again. */
     private flewThisSnowyNight = false;
     private nextSnowyFlightAt = 0;
+    /** The planned passage (the instant it began at) the sleigh last flew for, and the timer that looks for the next. */
+    private lastPlannedFlight: number | undefined;
+    private plannedTimer: ReturnType<typeof setInterval> | undefined;
     /** How many times faster the hurricane goes (the speed of the map, hurricaneTimesOf): given by the room. */
     private hurricaneTimes: () => number = () => 1;
     /** The horde of zombies crossing the map, one a room, what tells the room about it, and when its water was told. */
@@ -984,6 +988,28 @@ export class CatastropheManager {
             now + SLEIGH_AGAIN_MIN_MS + this.random() * (SLEIGH_AGAIN_MAX_MS - SLEIGH_AGAIN_MIN_MS);
     }
 
+    /**
+     * The sleigh also flies on schedule, whatever the weather (plannedSleighDue: weekdays of December, at set hours of
+     * Paris time). The clock is looked at every SLEIGH_WEATHER_CHECK_MS, not once: one passage a room and a slot, and
+     * one still flying at the hour is awaited until the slot's window ends.
+     */
+    public plannedSleighsWith(): void {
+        if (this.plannedTimer || this.stopped) return;
+        this.plannedTimer = setInterval(() => this.watchPlannedSleighs(), SLEIGH_WEATHER_CHECK_MS);
+        // The clock must never keep the process alive.
+        this.plannedTimer.unref?.();
+        this.watchPlannedSleighs();
+    }
+
+    /** Sends the sleigh when a planned passage is due and none flies; looked at again while its window lasts. */
+    public watchPlannedSleighs(): void {
+        if (this.stopped) return;
+        const slot = plannedSleighDue(this.now(), this.lastPlannedFlight);
+        if (slot === undefined) return;
+        if (this.sleigh() || !this.startSleigh()) return;
+        this.lastPlannedFlight = slot;
+    }
+
     /** The sleigh flying over the map now; undefined once it left. */
     public sleigh(): Sleigh | undefined {
         const flight = this.flight;
@@ -1650,6 +1676,8 @@ export class CatastropheManager {
         this.endSleigh();
         if (this.snowyNightTimer) clearInterval(this.snowyNightTimer);
         this.snowyNightTimer = undefined;
+        if (this.plannedTimer) clearInterval(this.plannedTimer);
+        this.plannedTimer = undefined;
         this.endZombies();
     }
 }
