@@ -3,14 +3,16 @@ import { rainRateAt } from "../Weather/RainRate";
 import type { RealWeatherSlot } from "../Weather/RealWeather";
 import { snowShareOf } from "../Weather/Precipitation";
 import type { PrecipitationAir } from "../Weather/Precipitation";
+import { placeCalendar } from "../Weather/SeasonClock";
 import { isDaylightAt } from "../Weather/SunPosition";
 
 /**
  * A sleigh pulled by reindeer flies over the map, from an edge to the other, high over the roofs: a seasonal show,
  * nothing on the ground moves for it. The server decides it (where it comes in, which way it goes, when) and tells
  * the room; every browser draws the same sleigh at the same place at the same instant, from a few figures, and rings
- * its bells louder as it passes closer to its avatar. It flies by itself on snowy nights (snowyNightAt), and a player
- * may send it whenever they like from the panel of the catastrophes.
+ * its bells louder as it passes closer to its avatar. It flies by itself on snowy nights (snowyNightAt), on schedule on
+ * the weekdays of December whatever the weather (plannedSleighSlotAt), and a player may send it whenever they like from
+ * the panel of the catastrophes.
  */
 
 /** How fast the sleigh flies over the map, in map pixels a second (some 11 tiles). */
@@ -53,6 +55,56 @@ export function snowyNightAt(
     if (!Number.isFinite(epoch)) return false;
     if (isDaylightAt(new Date(epoch), settings?.weatherLocation)) return false;
     return rainRateAt(settings, epoch, slots) > 0 && snowShareOf(air) >= SLEIGH_SNOW_SHARE;
+}
+
+/** The month of the planned passages (December, 1 to 12), and the hours of the day they happen at (Paris time). */
+export const SLEIGH_PLANNED_MONTH = 12;
+export const SLEIGH_PLANNED_TIMES: readonly { hour: number; minute: number }[] = [
+    { hour: 9, minute: 0 },
+    { hour: 12, minute: 0 },
+    { hour: 13, minute: 30 },
+    { hour: 14, minute: 0 },
+    { hour: 18, minute: 0 },
+];
+/** A planned passage still counts this long after its hour (ms): a sleigh flying then is awaited, a later room skips it. */
+export const SLEIGH_PLANNED_WINDOW_MS = 5 * 60_000;
+
+/**
+ * The latest planned passage of the sleigh that began at or before an instant (ms), as the instant it began at: the
+ * weekdays (Monday to Friday) of December, at the hours of SLEIGH_PLANNED_TIMES in Paris time, whatever the weather
+ * (public holidays included). Undefined when none began yet that day, or on a day without any. Compare it with the
+ * instant to see whether it is still within SLEIGH_PLANNED_WINDOW_MS.
+ */
+export function plannedSleighSlotAt(epoch: number): number | undefined {
+    if (!Number.isFinite(epoch)) return undefined;
+    // Paris time (the calendar of a map without a place).
+    const clock = placeCalendar(new Date(epoch));
+    if (clock.month !== SLEIGH_PLANNED_MONTH) return undefined;
+    // 0 (Sunday) to 6 (Saturday): Monday to Friday only.
+    const weekday = new Date(Date.UTC(clock.year, clock.month - 1, clock.date)).getUTCDay();
+    if (weekday < 1 || weekday > 5) return undefined;
+    const minuteOfDay = clock.hour * 60 + clock.minute;
+    let latest: { hour: number; minute: number } | undefined;
+    for (const time of SLEIGH_PLANNED_TIMES) {
+        if (time.hour * 60 + time.minute <= minuteOfDay) latest = time;
+    }
+    if (!latest) return undefined;
+    // Paris time of that minute read as UTC, against the real instant of the minute: the offset of Paris right now.
+    const wholeMinute = Math.floor(epoch / 60_000) * 60_000;
+    const offset = Date.UTC(clock.year, clock.month - 1, clock.date, clock.hour, clock.minute) - wholeMinute;
+    return Date.UTC(clock.year, clock.month - 1, clock.date, latest.hour, latest.minute) - offset;
+}
+
+/**
+ * The planned passage that is due at an instant: the latest one that began, if it began at most
+ * SLEIGH_PLANNED_WINDOW_MS ago, and the room has not flown it yet (`lastFlown`, the instant it began at, or
+ * undefined). Undefined when nothing is due.
+ */
+export function plannedSleighDue(epoch: number, lastFlown: number | undefined): number | undefined {
+    const slot = plannedSleighSlotAt(epoch);
+    if (slot === undefined || epoch - slot > SLEIGH_PLANNED_WINDOW_MS) return undefined;
+    if (lastFlown !== undefined && lastFlown >= slot) return undefined;
+    return slot;
 }
 
 /** A sleigh crossing a map, as the server keeps it and tells it. */
