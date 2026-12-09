@@ -50,6 +50,15 @@ export class FrameGate {
     }
 
     /**
+     * The next frame steps the game, whatever the rate; the following ones are an interval from it. For a canvas
+     * resized between two steps: resizing empties its drawing buffer, which the browser shows (black) until the game
+     * draws again, a whole interval later at 30 or 10 a second.
+     */
+    public passNext(): void {
+        this.nextAt = Number.NEGATIVE_INFINITY;
+    }
+
+    /**
      * Called at each frame of the browser (`time` and `delta` of Phaser's clock): the time to step the game by, or
      * undefined when this frame does not step it.
      */
