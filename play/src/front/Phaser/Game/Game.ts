@@ -18,6 +18,7 @@ export class Game extends Phaser.Game {
     private _isDirty = false;
     // The frames of the browser that step the game: all of them, or as many a second as set (see FrameRate).
     private readonly frameGate = new FrameGate();
+    private stepping = false;
 
     constructor(GameConfig: Phaser.Types.Core.GameConfig) {
         super(GameConfig);
@@ -26,6 +27,10 @@ export class Game extends Phaser.Game {
         this.events.once(Phaser.Core.Events.DESTROY, removePageZoomGuard);
 
         this.scale.on(Phaser.Scale.Events.RESIZE, () => {
+            if (!this.stepping) {
+                this.frameGate.passNext();
+                this.markDirty();
+            }
             for (const scene of this.scene.getScenes(true)) {
                 if (scene instanceof ResizableScene) {
                     scene.onResize();
@@ -53,7 +58,15 @@ export class Game extends Phaser.Game {
         delta = stepped;
         // Read by some game objects during the step, as the time since the last step.
         this.loop.delta = stepped;
+        this.stepping = true;
+        try {
+            this.stepAndDraw(time, delta);
+        } finally {
+            this.stepping = false;
+        }
+    }
 
+    private stepAndDraw(time: number, delta: number): void {
         const eventEmitter = this.events;
 
         //  Global Managers like Input and Sound update in the prestep

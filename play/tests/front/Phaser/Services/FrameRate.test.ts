@@ -108,6 +108,18 @@ describe("FrameGate", () => {
         expect(gate.pass(1075, 8.33)).toBeCloseTo(16.7, 0);
     });
 
+    it("steps at the next frame when asked (a canvas resized between two steps), then at the usual rate", () => {
+        const gate = new FrameGate();
+        gate.setFramesPerSecond(10);
+        expect(gate.pass(1000, 8)).toBe(8);
+        expect(gate.pass(1008.3, 8.3)).toBeUndefined();
+        gate.passNext();
+        expect(gate.pass(1016.7, 8.4)).toBeCloseTo(16.7, 1);
+        expect(gate.pass(1025, 8.3)).toBeUndefined();
+        expect(gate.pass(1108.3, 83.3)).toBeUndefined();
+        expect(gate.pass(1116.7, 8.4)).toBeCloseTo(100, 0);
+    });
+
     it("does not step again at once after a long frame", () => {
         const gate = new FrameGate();
         gate.setFramesPerSecond(60);
