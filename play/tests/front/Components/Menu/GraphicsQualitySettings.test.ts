@@ -24,7 +24,7 @@ import { frameRateLimitStore, slowWhenUnfocusedStore } from "../../../../src/fro
 describe("GraphicsQualitySettings", () => {
     afterEach(() => {
         frameRateLimitStore.set("60");
-        slowWhenUnfocusedStore.set(true);
+        slowWhenUnfocusedStore.set(false);
     });
 
     it("offers 30, 60 and no limit of frames a second, 60 chosen, and applies a choice at once", async () => {
@@ -43,16 +43,16 @@ describe("GraphicsQualitySettings", () => {
         await unmount(component);
     });
 
-    it("offers to turn off slowing down without the focus, on at first, applied at once", async () => {
+    it("offers to turn on slowing down without the focus, off at first, applied at once", async () => {
         // In the page: a checkbox out of the document does not change on a click.
         const target = document.body.appendChild(document.createElement("div"));
         const component = mount(GraphicsQualitySettings, { target });
         const box = target.querySelector<HTMLInputElement>("#slow-when-unfocused");
         expect(box).not.toBeNull();
-        expect(box?.checked).toBe(true);
+        expect(box?.checked).toBe(false);
         box?.click();
         flushSync();
-        expect(get(slowWhenUnfocusedStore)).toBe(false);
+        expect(get(slowWhenUnfocusedStore)).toBe(true);
         await unmount(component);
         target.remove();
     });

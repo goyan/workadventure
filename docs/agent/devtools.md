@@ -13,7 +13,7 @@ but not in front (`document.hasFocus()` false: the developer tools or the addres
 in front). Both are personal settings of « Graphics quality », kept in `localStorage`:
 
 - `frameRateLimit`: `"30"`, `"60"` (default) or `"unlimited"`.
-- `slowWhenUnfocused`: `"true"` (default) or `"false"`. Set it to `"false"` before profiling with the developer tools
+- `slowWhenUnfocused`: `"false"` (default) or `"true"`. Keep it at `"false"` when profiling with the developer tools
   in front, or in a second page driven by a test, so that the game keeps its rate.
 
 Both apply at once, without reloading (from the settings menu); written straight into `localStorage`, they apply at

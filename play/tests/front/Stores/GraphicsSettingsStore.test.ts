@@ -50,7 +50,7 @@ afterEach(() => {
     setTileAnimationsDisabled(originalDisabled);
     rainStores.forEach((store, index) => store.set(originalRain[index] ?? 0));
     frameRateLimitStore.set("60");
-    slowWhenUnfocusedStore.set(true);
+    slowWhenUnfocusedStore.set(false);
 });
 
 describe("graphics presets", () => {
@@ -180,9 +180,9 @@ describe("frame rate limit", () => {
 });
 
 describe("slowing down without the focus", () => {
-    it("is on until turned off, kept in the browser under slowWhenUnfocused", () => {
-        expect(get(slowWhenUnfocusedStore)).toBe(true);
-        slowWhenUnfocusedStore.set(false);
-        expect(localStorage.getItem("slowWhenUnfocused")).toBe("false");
+    it("is off until turned on, kept in the browser under slowWhenUnfocused", () => {
+        expect(get(slowWhenUnfocusedStore)).toBe(false);
+        slowWhenUnfocusedStore.set(true);
+        expect(localStorage.getItem("slowWhenUnfocused")).toBe("true");
     });
 });
