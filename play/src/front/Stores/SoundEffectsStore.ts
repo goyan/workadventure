@@ -10,6 +10,20 @@ if (localStorage.getItem("soundEffectsVolumeBaseline") !== String(DEFAULT_VOLUME
 }
 
 /**
+ * Notification sounds at full volume: GameScene.playSound already plays them at 20 % (the knock at 50 %), as before the
+ * sound effects got their own volumes. They do not follow the former environment volume, which never set them.
+ */
+const NOTIFICATION_DEFAULT_VOLUME = 1;
+// The 15 % of the sound effects was applied to them too (20 % × 15 % = 3 %: hardly heard). Back to full volume once,
+// unless the player chose another volume than the one they were given.
+if (localStorage.getItem("notificationSoundVolumeBaseline") !== String(NOTIFICATION_DEFAULT_VOLUME)) {
+    if (localStorage.getItem("notificationSoundVolume") === String(DEFAULT_VOLUME)) {
+        localStorage.setItem("notificationSoundVolume", String(NOTIFICATION_DEFAULT_VOLUME));
+    }
+    localStorage.setItem("notificationSoundVolumeBaseline", String(NOTIFICATION_DEFAULT_VOLUME));
+}
+
+/**
  * Whether the sounds of the game are cut: the player stands in a silent zone (a Teams meeting room is one). The volumes
  * below then read 0, whatever their setting; they come back on leaving.
  */
@@ -43,8 +57,8 @@ function createVolumeStore(key: string, defaultVolume: number, formerKey?: strin
     return { subscribe: heard.subscribe, set, update, setting: { subscribe: store.subscribe, set, update } };
 }
 
-// One volume per family of sounds (Settings > Sounds). "environmentVolume" was the single slider of the last
-// five: they start from it.
+// One volume per family of sounds (Settings > Sounds). "environmentVolume" was the single slider of the sounds around
+// the player: they start from it.
 export const footstepVolumeStore = createVolumeStore("footstepVolume", DEFAULT_VOLUME);
 export const airplaneVolumeStore = createVolumeStore("airplaneVolume", 0.04);
 export const skateboardVolumeStore = createVolumeStore("skateboardVolume", DEFAULT_VOLUME, "footstepVolume");
@@ -59,8 +73,8 @@ export const mapSoundsVolumeStore = createVolumeStore("mapSoundsVolume", DEFAULT
 /** New message, wave, entering a bubble, meeting, knock on a door. Not cut in a silent zone. */
 export const notificationSoundVolumeStore = createVolumeStore(
     "notificationSoundVolume",
-    DEFAULT_VOLUME,
-    "environmentVolume",
+    NOTIFICATION_DEFAULT_VOLUME,
+    undefined,
     // What calls the player is still heard in a silent zone.
     false,
 );

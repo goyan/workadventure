@@ -13,6 +13,7 @@ const KEYS = [
     "nerfVolume",
     "mapSoundsVolume",
     "notificationSoundVolume",
+    "notificationSoundVolumeBaseline",
 ];
 
 beforeEach(() => {
@@ -66,7 +67,7 @@ describe("personal sound effect volumes", () => {
             expect(get(store)).toBe(0);
         }
         // What calls the player is still heard: a knock on the door, a wave, a meeting.
-        expect(get(stores.notificationSoundVolumeStore)).toBe(0.15);
+        expect(get(stores.notificationSoundVolumeStore)).toBe(1);
         // The settings keep what the player chose, also for a slider moved while in the zone.
         expect(get(stores.weatherVolumeStore.setting)).toBe(0.6);
         stores.jungleVolumeStore.setting.set(0.3);
@@ -80,7 +81,7 @@ describe("personal sound effect volumes", () => {
         unsubscribe();
     });
 
-    it("starts every volume at 15% and preserves explicit saved volumes", async () => {
+    it("starts every sound effect volume at 15% and preserves explicit saved volumes", async () => {
         const first = await load();
         for (const store of [
             first.footstepVolumeStore,
@@ -89,7 +90,6 @@ describe("personal sound effect volumes", () => {
             first.doorVolumeStore,
             first.nerfVolumeStore,
             first.mapSoundsVolumeStore,
-            first.notificationSoundVolumeStore,
         ]) {
             expect(get(store)).toBe(0.15);
         }
@@ -97,6 +97,39 @@ describe("personal sound effect volumes", () => {
         vi.resetModules();
         const restored = await load();
         expect(get(restored.weatherVolumeStore)).toBe(0.8);
+    });
+
+    it("starts the notification sounds at full volume, apart from the sound effects", async () => {
+        // Before the sound effects volumes, notifications played at 20 % (GameScene.playSound) and the knock at 50 %:
+        // the full slider gives them back, without following the former environment volume.
+        localStorage.setItem("soundEffectsVolumeBaseline", "0.15");
+        localStorage.setItem("environmentVolume", "0.4");
+        const first = await load();
+        expect(get(first.notificationSoundVolumeStore)).toBe(1);
+        expect(get(first.weatherVolumeStore)).toBe(0.4);
+    });
+
+    it("gives the notification sounds their full volume back once, when they kept the 15% they were given", async () => {
+        localStorage.setItem("soundEffectsVolumeBaseline", "0.15");
+        localStorage.setItem("notificationSoundVolume", "0.15");
+        const first = await load();
+        expect(get(first.notificationSoundVolumeStore)).toBe(1);
+        expect(localStorage.getItem("notificationSoundVolume")).toBe("1");
+        // Chosen again afterwards: kept.
+        first.notificationSoundVolumeStore.set(0.15);
+        vi.resetModules();
+        const restored = await load();
+        expect(get(restored.notificationSoundVolumeStore)).toBe(0.15);
+    });
+
+    it("keeps a notification volume the player chose, muted included", async () => {
+        localStorage.setItem("soundEffectsVolumeBaseline", "0.15");
+        localStorage.setItem("notificationSoundVolume", "0.5");
+        expect(get((await load()).notificationSoundVolumeStore)).toBe(0.5);
+        localStorage.removeItem("notificationSoundVolumeBaseline");
+        localStorage.setItem("notificationSoundVolume", "0");
+        vi.resetModules();
+        expect(get((await load()).notificationSoundVolumeStore)).toBe(0);
     });
 
     it("starts the airplane engine at 4%, apart from the other families, and keeps its own setting", async () => {
@@ -131,7 +164,6 @@ describe("personal sound effect volumes", () => {
         expect(get(first.doorVolumeStore)).toBe(0.4);
         expect(get(first.nerfVolumeStore)).toBe(0.4);
         expect(get(first.mapSoundsVolumeStore)).toBe(0.4);
-        expect(get(first.notificationSoundVolumeStore)).toBe(0.4);
         expect(get(first.skateboardVolumeStore)).toBe(0.6);
         expect(get(first.footstepVolumeStore)).toBe(0.6);
     });

@@ -1762,14 +1762,20 @@ Pour faire revenir sur la carte un collègue dont l'onglet est en arrière-plan.
   permission est accordée et le réglage « notifications » est actif (**désactivé par défaut** : Paramètres). En « Ne pas
   déranger » (demandé ou effectif), seul le toc toc passe. Notification de page (`new Notification`, `renotify`) : un
   clic ramène l'onglet et ouvre la carte ou le message.
-- **Son** : le son de réception suit la règle upstream (`allowNotificationSound`) : coupé aussi en « de retour bientôt »,
-  en réunion Jitsi/BBB, etc.
+- **Son** : le son de la bulle, joué aussi **en réunion** (Jitsi, BBB, orateur, LiveKit, zone silencieuse donc salle
+  Teams), où les autres sons de notification se taisent : un coucou appelle le joueur. Coupé seulement en « Ne pas
+  déranger » ou « De retour bientôt » (demandés ou effectifs) et quand le navigateur bloque le son (`Wave/WaveRinging.ts`,
+  `GameScene.playWaveSound`).
+- **Volume** : curseur « Notifications sonores » (Paramètres > Sons), **100 % par défaut** : le son est joué à 20 %
+  (toc toc à 50 %) comme avant les volumes par famille. Il ne suit pas l'ancien volume « environnement » ; ceux qui
+  avaient gardé les 15 % reçus avec les bruitages (soit 3 % : à peine audible) repassent une fois à 100 %
+  (`notificationSoundVolumeBaseline`), un autre volume choisi reste.
 
 Réseau : événement de script `infogene.wave` (`{ targetUuid, at }`, zod), diffusé à la salle ; l'expéditeur est le
 `senderId` posé par le serveur. Aucun changement de back, protobuf ni WAM : **compatible avec la prod** (la notification
 de message privé n'existe que là où les messages privés du fork existent).
 
-Fichiers : `play/src/front/Phaser/Game/Wave/*` (`WaveProtocol`, `WaveState` purs et testés ; `WaveManager`),
+Fichiers : `play/src/front/Phaser/Game/Wave/*` (`WaveProtocol`, `WaveState`, `WaveRinging` purs et testés ; `WaveManager`),
 `Stores/WaveStore.ts`, `Components/Wave/WaveCards.svelte`, `Notification/SystemNotifier.ts`,
 `Stores/PrivateMessageStore.ts`, `Knock/KnockManager.ts`, `Entity/RemotePlayer.ts`, `UserList/UserActionButton.svelte`,
 `GameScene.ts`, i18n `wave`.
