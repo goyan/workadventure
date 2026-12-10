@@ -55,7 +55,7 @@ function makeScene({ spaceUsers = [] as FakeSpaceUser[] } = {}) {
     const emitEmoteEvent = vi.fn();
     const emitAskPosition = vi.fn();
     const player = { playEmote: vi.fn(), playText: vi.fn(), destroyText: vi.fn() };
-    const playBubbleInSound = vi.fn();
+    const playWaveSound = vi.fn();
     const worldSpace = {
         getSpaceUserBySpaceUserId: (id: string) => {
             const user = spaceUsers.find((candidate) => candidate.spaceUserId === id);
@@ -84,7 +84,7 @@ function makeScene({ spaceUsers = [] as FakeSpaceUser[] } = {}) {
         roomUrl: ROOM_URL,
         CurrentPlayer: player,
         MapPlayersByKey: new Map([[7, { userUuid: "sam", playerName: "Sam" }]]),
-        playBubbleInSound,
+        playWaveSound,
         worldSpace,
     };
     return {
@@ -94,7 +94,7 @@ function makeScene({ spaceUsers = [] as FakeSpaceUser[] } = {}) {
         emitEmoteEvent,
         emitAskPosition,
         player,
-        playBubbleInSound,
+        playWaveSound,
         receive(targetUuid: string, senderId: number) {
             const { name, data } = encodeWave({ targetUuid, at: 1 });
             stream.next({ name, data, senderId });
@@ -187,7 +187,7 @@ describe("WaveManager", () => {
         fake.receive("bob", 7);
         expect(get(waveCardsStore)).toEqual([]);
         expect(notifySystem).not.toHaveBeenCalled();
-        expect(fake.playBubbleInSound).not.toHaveBeenCalled();
+        expect(fake.playWaveSound).not.toHaveBeenCalled();
     });
 
     it("ignores the echo of its own wave", () => {
@@ -213,7 +213,7 @@ describe("WaveManager", () => {
         fake.receive("local", 7);
 
         expect(get(waveCardsStore)).toEqual([{ senderUuid: "sam", senderName: "Sam", receivedAt: 1_000_000 }]);
-        expect(fake.playBubbleInSound).toHaveBeenCalledTimes(1);
+        expect(fake.playWaveSound).toHaveBeenCalledTimes(1);
         expect(notifySystem).toHaveBeenCalledTimes(1);
         expect(notifySystem).toHaveBeenCalledWith(
             expect.objectContaining({ kind: "wave", title: "received Sam", body: "", tag: "wave:sam" }),
@@ -228,7 +228,7 @@ describe("WaveManager", () => {
         vi.advanceTimersByTime(WAVE_COOLDOWN_MS - 1);
         fake.receive("local", 7);
 
-        expect(fake.playBubbleInSound).toHaveBeenCalledTimes(1);
+        expect(fake.playWaveSound).toHaveBeenCalledTimes(1);
         expect(notifySystem).toHaveBeenCalledTimes(1);
         expect(get(waveCardsStore)).toEqual([
             { senderUuid: "sam", senderName: "Sam", receivedAt: 1_000_000 + WAVE_COOLDOWN_MS - 1 },
@@ -236,7 +236,7 @@ describe("WaveManager", () => {
 
         vi.advanceTimersByTime(WAVE_COOLDOWN_MS);
         fake.receive("local", 7);
-        expect(fake.playBubbleInSound).toHaveBeenCalledTimes(2);
+        expect(fake.playWaveSound).toHaveBeenCalledTimes(2);
         expect(notifySystem).toHaveBeenCalledTimes(2);
     });
 

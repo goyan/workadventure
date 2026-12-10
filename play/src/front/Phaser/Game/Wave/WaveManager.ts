@@ -122,8 +122,8 @@ export class WaveManager {
         if (!alert) {
             return;
         }
-        // Through GameScene.playSound: muted when the local status forbids notification sounds ("do not disturb").
-        this.scene.playBubbleInSound();
+        // Heard in a meeting too; not in "do not disturb" (see waveRings).
+        this.scene.playWaveSound();
         notifySystem({
             kind: "wave",
             title: get(LL).wave.received({ name: senderName }),

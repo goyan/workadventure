@@ -159,6 +159,7 @@ import {
     requestedCameraState,
     requestedMicrophoneDeviceIdStore,
     requestedMicrophoneState,
+    requestedStatusStore,
     speakerSelectedStore,
 } from "@wa/front/Stores/MediaStore";
 import { devicesToOffer } from "@wa/front/Stores/AudioOutputStore";
@@ -502,6 +503,7 @@ import { LampManager } from "./Lamps/LampManager";
 import { parseLampDemo } from "./Lamps/LampDemo";
 import { KNOCK_SOUND_KEY, KNOCK_SOUND_URL, KnockManager } from "./Knock/KnockManager";
 import { WaveManager } from "./Wave/WaveManager";
+import { waveRings } from "./Wave/WaveRinging";
 import { NerfManager } from "./Nerf/NerfManager";
 import { TorchManager } from "./Torch/TorchManager";
 import { TORCH_EQUIPPED_VARIABLE, TORCH_INTENSITY_VARIABLE } from "./Torch/TorchProtocol";
@@ -1728,14 +1730,27 @@ export class GameScene extends DirtyScene {
 
     public playSound(sound: string, volume: number = 0.2): void {
         if (!statusChanger.allowNotificationSound()) return;
-        this.sound.play(sound, {
-            volume: volume * get(notificationSoundVolumeStore),
-        });
+        this.playNotificationSound(sound, volume);
     }
 
     public playBubbleInSound() {
         const bubbleSound = get(bubbleSoundStore);
         this.playSound(`audio-webrtc-in-${bubbleSound}`);
+    }
+
+    /**
+     * The sound of a wave: the one of a bubble, also heard in a meeting (see waveRings), where the other notification
+     * sounds are not.
+     */
+    public playWaveSound(): void {
+        if (!waveRings(get(availabilityStatusStore), get(requestedStatusStore))) return;
+        this.playNotificationSound(`audio-webrtc-in-${get(bubbleSoundStore)}`);
+    }
+
+    private playNotificationSound(sound: string, volume: number = 0.2): void {
+        this.sound.play(sound, {
+            volume: volume * get(notificationSoundVolumeStore),
+        });
     }
 
     public playBubbleOutSound() {
