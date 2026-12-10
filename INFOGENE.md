@@ -1101,9 +1101,16 @@ La réunion démarre dès qu'un autre joueur est dans la zone. Une fois démarr�
 quitte la zone, même s'il y reste seul. Un joueur qui entre là où quelqu'un se trouve déjà démarre la réunion tout de suite.
 
 `MeetingAreaPresence.ts` suit les zones de réunion du joueur et enchaîne démarrages et arrêts (un arrêt
-n'en devance jamais le démarrage). `AreasPropertiesListener` vérifie toutes les 500 ms, tant que le joueur est dans une
-telle zone, si un autre joueur s'y trouve, avec la même règle que pour le joueur local (`isPlayerInsideArea`). Les NPC
-(`npc:<id>`) ne comptent pas.
+n'en devance jamais le démarrage). Tant que le joueur est dans une telle zone, il revérifie si un autre joueur s'y
+trouve à chaque arrivée, déplacement, changement (étage) ou départ d'un joueur (`RemotePlayersRepository.playersChanged$`,
+émis à la réception des messages), avec la même règle que pour le joueur local (`isPlayerInsideArea`, étage lu dans la
+variable `_floorZ` publiée). Les NPC (`npc:<id>`) ne comptent pas.
+
+Pourquoi pas une minuterie : la vérification tournait toutes les 500 ms sur l'horloge de Phaser, qui ne bat pas quand
+la fenêtre est réduite ou en arrière-plan (aucune image dessinée). Un joueur assis dans sa zone, la PWA réduite, ne
+rejoignait pas la réunion quand on entrait : pastille jaune « Absent », aucun son ni notification, jusqu'à ce qu'il
+ramène la fenêtre (constaté en prod le 10/12/2026 et reproduit en local : réunion rejointe 0,1 s après le retour au
+premier plan). Les messages du serveur, eux, arrivent fenêtre cachée.
 
 Pourquoi l'arrêt ne dépend pas des autres : le front ne connaît que les joueurs autour de la caméra (le pusher ne lui
 envoie que ceux-là). Déplacer la caméra vide cette liste, même si personne ne bouge. Une règle « arrêter quand il n'y
