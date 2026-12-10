@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { Subject } from "rxjs";
 import { MeetingAreaPresence } from "../../../../../src/front/Phaser/Game/MapEditor/MeetingAreaPresence";
 
 function setup() {
@@ -6,6 +7,8 @@ function setup() {
     const events: string[] = [];
     const signals: AbortSignal[] = [];
     const onError = vi.fn();
+    // The positions of the other players changed (RemotePlayersRepository.playersChanged$).
+    const playersChanged = new Subject<void>();
     const presence = new MeetingAreaPresence<string>(
         (areaId) => occupiedAreas.has(areaId),
         (payload, signal) => {
@@ -18,8 +21,9 @@ function setup() {
             return Promise.resolve();
         },
         onError,
+        playersChanged,
     );
-    return { presence, occupiedAreas, events, signals, onError };
+    return { presence, occupiedAreas, events, signals, onError, playersChanged };
 }
 
 const flush = () =>
@@ -54,6 +58,42 @@ describe("MeetingAreaPresence", () => {
         await flush();
         expect(events).toEqual(["start room"]);
         expect(signals[0].aborted).toBe(false);
+    });
+
+    it("starts the meeting as soon as the others' positions say someone came in, with no frame drawn", async () => {
+        // A window in the background draws no frame: nothing but the positions received may start the meeting.
+        const { presence, occupiedAreas, events, playersChanged } = setup();
+        presence.enter("property", "area", "room");
+        await flush();
+        expect(events).toEqual([]);
+
+        occupiedAreas.add("area");
+        playersChanged.next();
+        await flush();
+
+        expect(events).toEqual(["start room"]);
+    });
+
+    it("follows the positions only while the player is in a meeting area", async () => {
+        const { presence, occupiedAreas, events, playersChanged } = setup();
+        expect(playersChanged.observed).toBe(false);
+
+        presence.enter("property", "area", "room");
+        presence.enter("other", "other-area", "other room");
+        expect(playersChanged.observed).toBe(true);
+        presence.leave("property");
+        expect(playersChanged.observed).toBe(true);
+        presence.leave("other");
+        expect(playersChanged.observed).toBe(false);
+
+        occupiedAreas.add("area");
+        playersChanged.next();
+        await flush();
+        expect(events).toEqual([]);
+
+        presence.enter("property", "area", "room");
+        presence.destroy();
+        expect(playersChanged.observed).toBe(false);
     });
 
     it("starts at once when someone is already in the area", async () => {

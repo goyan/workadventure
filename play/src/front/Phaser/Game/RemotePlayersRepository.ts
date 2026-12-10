@@ -2,7 +2,7 @@ import type { PlayerDetailsUpdatedMessage, UserMovedMessage } from "@workadventu
 import { AvailabilityStatus, availabilityStatusToJSON } from "@workadventure/messages";
 import { Deferred } from "@workadventure/shared-utils";
 import type { Observable } from "rxjs";
-import { BehaviorSubject } from "rxjs";
+import { BehaviorSubject, Subject } from "rxjs";
 import type { MessageUserJoined } from "../../Connection/ConnexionModels";
 import type { AddPlayerEvent } from "../../Api/Events/AddPlayerEvent";
 import { iframeListener } from "../../Api/IframeListener";
@@ -41,6 +41,12 @@ export class RemotePlayersRepository {
     private getPlayerDeferred = new Map<number, Deferred<RemotePlayerData>>();
     private readonly playersCountSubject = new BehaviorSubject<number>(0);
     public readonly playersCount$: Observable<number> = this.playersCountSubject.asObservable();
+    private readonly playersChangedSubject = new Subject<void>();
+    /**
+     * A player came, moved, changed (a variable, such as the floor they stand on) or left. Told as the messages arrive,
+     * unlike the sprites, which only follow at the next frame drawn: none while the window is in the background.
+     */
+    public readonly playersChanged$: Observable<void> = this.playersChangedSubject.asObservable();
 
     public addPlayer(userJoinedMessage: MessageUserJoined): void {
         debugAddPlayer("Player will be added to repo", userJoinedMessage.userId);
@@ -80,6 +86,7 @@ export class RemotePlayersRepository {
         }
 
         debugAddPlayer("Player has been added to repo", userJoinedMessage.userId);
+        this.playersChangedSubject.next();
     }
 
     public removePlayer(userId: number): void {
@@ -95,6 +102,7 @@ export class RemotePlayersRepository {
         this.movedPlayers.delete(userId);
         this.updatedPlayers.delete(userId);
         debugRemovePlayer("Player has been removed from repo", userId);
+        this.playersChangedSubject.next();
     }
 
     public movePlayer(userMovedMessage: UserMovedMessage): void {
@@ -109,6 +117,7 @@ export class RemotePlayersRepository {
         }
         player.position = userMovedMessage.position;
         this.movedPlayers.set(userMovedMessage.userId, player);
+        this.playersChangedSubject.next();
     }
 
     public updatePlayer(message: PlayerDetailsUpdatedMessage): void {
@@ -174,6 +183,7 @@ export class RemotePlayersRepository {
             player.sayMessage = details.sayMessage;
             updateStruct.updated.sayMessage = true;
         }
+        this.playersChangedSubject.next();
     }
 
     public getRemovedPlayers(): Set<number> {

@@ -1,3 +1,4 @@
+import type { Observable, Subscription } from "rxjs";
 import { AbortError } from "@workadventure/shared-utils/src/Abort/AbortError";
 
 interface Meeting {
@@ -20,15 +21,21 @@ interface MeetingArea<T> {
  * only stops when the local player leaves the area: whether the others are still there cannot be told reliably,
  * since the front only knows the players around the camera, and a meeting cut by a camera move is worse than one
  * kept open for a player left alone in the room.
+ *
+ * Whether someone came in is checked again each time `playersChanged` tells the positions of the others changed, while
+ * the player is in a meeting area. Not at each frame: a window in the background draws none, and its player, sitting
+ * in the room, would neither see nor hear anyone come in until it is shown again.
  */
 export class MeetingAreaPresence<T> {
     private readonly areas = new Map<string, MeetingArea<T>>();
+    private playersChangedSubscription: Subscription | undefined;
 
     constructor(
         private readonly hasSomeoneElseInArea: (areaId: string, payload: T) => boolean,
         private readonly startMeeting: (payload: T, signal: AbortSignal) => Promise<void>,
         private readonly stopMeeting: (payload: T) => Promise<void>,
         private readonly onError: (error: unknown) => void,
+        private readonly playersChanged: Observable<unknown>,
     ) {}
 
     public get size(): number {
@@ -38,6 +45,7 @@ export class MeetingAreaPresence<T> {
     public enter(key: string, areaId: string, payload: T): void {
         this.leave(key);
         this.areas.set(key, { areaId, payload, meeting: undefined, transition: Promise.resolve() });
+        this.playersChangedSubscription ??= this.playersChanged.subscribe(() => this.refresh());
         this.refresh();
     }
 
@@ -47,6 +55,9 @@ export class MeetingAreaPresence<T> {
             return;
         }
         this.areas.delete(key);
+        if (this.areas.size === 0) {
+            this.stopFollowingPlayers();
+        }
         this.stop(area);
     }
 
@@ -65,6 +76,12 @@ export class MeetingAreaPresence<T> {
             area.meeting?.abortController.abort(new AbortError("The meeting areas are destroyed"));
         }
         this.areas.clear();
+        this.stopFollowingPlayers();
+    }
+
+    private stopFollowingPlayers(): void {
+        this.playersChangedSubscription?.unsubscribe();
+        this.playersChangedSubscription = undefined;
     }
 
     private start(area: MeetingArea<T>): void {

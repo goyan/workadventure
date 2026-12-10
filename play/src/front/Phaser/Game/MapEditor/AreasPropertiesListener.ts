@@ -101,6 +101,7 @@ import { currentPlayerLockableAreasStore, type LockableAreaEntry } from "../../.
 import { areaPropertyVariablesManagerStore } from "../../../Stores/AreaPropertyVariablesStore";
 import { enterListeningZone, leaveListeningZone } from "../../../ListeningZone/ListeningZoneController";
 import { touchScreenManager } from "../../../Touch/TouchScreenManager";
+import { FLOOR_Z_VARIABLE, decodeFloorZ } from "../Floors/FloorProtocol";
 import { MeetingAreaPresence } from "./MeetingAreaPresence";
 
 import Rectangle = Phaser.Geom.Rectangle;
@@ -133,8 +134,6 @@ export function getAreaProximitySpaceName(rawName: string, fallbackId: string): 
     const roomID = rawName.trim().length === 0 ? fallbackId : rawName;
     return Jitsi.slugifyJitsiRoomName(roomID, "", true).trim();
 }
-
-const MEETING_AREA_PRESENCE_CHECK_MS = 500;
 
 /** The technical identities of the NPCs registered through the pusher (`NpcRegisterService`). */
 function isNpcUserUuid(userUuid: string): boolean {
@@ -173,10 +172,9 @@ export class AreasPropertiesListener {
     private enteredMatrixRoomIds = new Map<string, symbol>();
     /**
      * The meeting areas (livekitRoomProperty) the player is in. Their meeting only runs while someone else is in
-     * the area: positions are checked every MEETING_AREA_PRESENCE_CHECK_MS while the player is in one.
+     * the area: checked each time the positions of the others change, even while the window is in the background.
      */
     private readonly meetingAreaPresence: MeetingAreaPresence<LivekitRoomPropertyData>;
-    private meetingAreaPresenceTimer: Phaser.Time.TimerEvent | undefined;
 
     constructor(scene: GameScene) {
         this.scene = scene;
@@ -188,6 +186,7 @@ export class AreasPropertiesListener {
                 console.error(error);
                 Sentry.captureException(error);
             },
+            scene.getRemotePlayersRepository().playersChanged$,
         );
 
         // Subscribe to area property variable changes to update lock state store
@@ -1414,19 +1413,10 @@ export class AreasPropertiesListener {
 
     private enterMeetingArea(property: LivekitRoomPropertyData, areaId: string): void {
         this.meetingAreaPresence.enter(property.id, areaId, property);
-        this.meetingAreaPresenceTimer ??= this.scene.time.addEvent({
-            delay: MEETING_AREA_PRESENCE_CHECK_MS,
-            loop: true,
-            callback: () => this.meetingAreaPresence.refresh(),
-        });
     }
 
     private leaveMeetingArea(property: LivekitRoomPropertyData): void {
         this.meetingAreaPresence.leave(property.id);
-        if (this.meetingAreaPresence.size === 0) {
-            this.meetingAreaPresenceTimer?.remove();
-            this.meetingAreaPresenceTimer = undefined;
-        }
     }
 
     /**
@@ -1445,7 +1435,8 @@ export class AreasPropertiesListener {
                 !isNpcUserUuid(player.userUuid) &&
                 gameMapAreas.isPlayerInsideArea(areaId, {
                     ...player.position,
-                    z: this.scene.MapPlayersByKey.get(player.userId)?.getFloorZ() ?? 0,
+                    // The floor they published, not their sprite's: no sprite is made while the window is hidden.
+                    z: decodeFloorZ(player.variables.get(FLOOR_Z_VARIABLE)),
                 }),
         );
     }
@@ -2245,8 +2236,6 @@ export class AreasPropertiesListener {
             this._requestedCameraStateSubscription = undefined;
         }
 
-        this.meetingAreaPresenceTimer?.remove();
-        this.meetingAreaPresenceTimer = undefined;
         this.meetingAreaPresence.destroy();
 
         // Abort all pending operations
