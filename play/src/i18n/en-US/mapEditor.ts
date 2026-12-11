@@ -943,6 +943,8 @@ const mapEditor: BaseTranslation = {
             pointerOff: "Pointer off the game",
             pointerUnpainted: "{soil} (unpainted)",
             pointerRoughness: "Roughness (Manning) {n}",
+            fold: "Fold the floors",
+            unfold: "Unfold the floors",
             ground: "Ground",
             level: "Level {height}",
             built: "floor {rank}",

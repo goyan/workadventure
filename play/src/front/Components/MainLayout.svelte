@@ -54,7 +54,7 @@
     import { joinedJamStore } from "../ListeningZone/ListeningZoneStore";
     import { requestedMicrophoneDeviceIdStore, silentStore } from "../Stores/MediaStore";
     import { hideActionBarStoreBecauseOfChatBar } from "../Chat/ChatSidebarWidthStore";
-    import { floorLevelsStore } from "../Stores/FloorLevelsStore";
+    import { floorLevelsStore, floorLevelStackFoldedStore } from "../Stores/FloorLevelsStore";
     import { mapLayerPickLevelStore } from "../Stores/MapLayerStore";
     import { basicActiveStore } from "../Stores/BasicModeStore";
     import AvatarVideoBubbles from "./Video/AvatarVideoBubbles.svelte";
@@ -541,10 +541,13 @@
                     data-testid="clock-line"
                 >
                     <div class="pointer-events-auto flex items-center gap-2"><RainbowButton /><WorldClock /></div>
-                    <!-- The floors of the map, the one of the avatar marked; in the map editor, the level it works on. -->
+                    <!-- The floors of the map, the one of the avatar marked; in the map editor, the level it works on.
+                         Out of the editor it folds to its icon, as this person chose (kept in the browser). -->
                     <FloorLevelStack
                         stack={$floorLevelsStore}
                         onSelectFloor={$mapEditorModeStore ? chooseEditorLevel : undefined}
+                        folded={$floorLevelStackFoldedStore}
+                        onFold={$mapEditorModeStore ? undefined : (folded) => floorLevelStackFoldedStore.set(folded)}
                     />
                     <!-- The weather now, in one hour and in four hours (apps menu, "Weather"); none in Basique. -->
                     {#if !$basicActiveStore}

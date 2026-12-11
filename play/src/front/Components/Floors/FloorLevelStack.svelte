@@ -9,7 +9,7 @@
     import { pointerFloodRiseStore } from "../../Stores/CatastropheStore";
     import { basicActiveStore } from "../../Stores/BasicModeStore";
     import { floorLevelViewedStore, levelChangePulses } from "../../Stores/FloorLevelsStore";
-    import { IconCheck, IconChevronDown, IconDroplet, IconSnowflake } from "@wa-icons";
+    import { IconCheck, IconChevronDown, IconDroplet, IconMinus, IconSnowflake } from "@wa-icons";
 
     interface Props {
         /** The floors of the map and the one of the avatar; undefined: nothing to show. */
@@ -17,9 +17,13 @@
         onSelectFloor?: (elevation: number | undefined) => void;
         allowAuto?: boolean;
         fullWidth?: boolean;
+        /** Folded to its icon (only when it can be folded, see onFold). */
+        folded?: boolean;
+        /** Folds or unfolds the stack; undefined: it cannot be folded (in the map editor). */
+        onFold?: (folded: boolean) => void;
     }
 
-    let { stack, onSelectFloor, allowAuto = true, fullWidth = false }: Props = $props();
+    let { stack, onSelectFloor, allowAuto = true, fullWidth = false, folded = false, onFold }: Props = $props();
     const menuId = $props.id();
     let value = $derived(stack?.viewed === undefined ? "" : String(stack.viewed));
     let options = $derived([
@@ -110,6 +114,20 @@
         open = false;
     }
 
+    // What the folded stack tells in its hint: the floor shown and the altitude of the avatar.
+    let foldedHint = $derived(
+        [
+            $LL.mapEditor.mapLayer.floorLevel.unfold(),
+            selectedLabel,
+            ...(stack?.altitude === undefined ? [] : [altitudeLabel(stack.altitude, $locale)]),
+        ].join(" · "),
+    );
+
+    function fold(): void {
+        close();
+        onFold?.(true);
+    }
+
     async function showMenu(): Promise<void> {
         open = true;
         await tick();
@@ -166,7 +184,23 @@
     $effect(() => () => clearTimeout(pulseTimer));
 </script>
 
-{#if stack}
+{#if stack && onFold && folded}
+    <!-- Folded to its icon, next to the clock: a click unfolds it. -->
+    <button
+        type="button"
+        class="floor-level-folded pointer-events-auto flex h-8 w-8 items-center justify-center rounded-full bg-contrast/80 backdrop-blur hover:bg-contrast focus-visible:outline-2 focus-visible:outline-pop-green"
+        class:pulse
+        title={foldedHint}
+        aria-label={foldedHint}
+        aria-expanded="false"
+        data-testid="floor-level-unfold"
+        onclick={() => onFold(false)}
+    >
+        <svg class="h-4 w-4 text-pop-green" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="m12 3 9 5-9 5-9-5zM3 12l9 5 9-5M3 16l9 5 9-5" />
+        </svg>
+    </button>
+{:else if stack}
     <div
         class="floor-level-stack relative z-10 rounded-lg bg-contrast/80 text-xs backdrop-blur"
         class:full-width={fullWidth}
@@ -174,42 +208,56 @@
         class:pulse
         use:clickOutside={close}
     >
-        <button
-            bind:this={trigger}
-            type="button"
-            class="flex w-full items-center gap-2 rounded-lg px-3 py-2 hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-pop-green"
-            aria-label={$LL.mapEditor.mapLayer.floorLevel.title()}
-            aria-haspopup="menu"
-            aria-expanded={open}
-            aria-controls={menuId}
-            onclick={async () => {
-                if (open) close();
-                else await showMenu();
-            }}
-            onkeydown={async (event) => {
-                if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-                    event.preventDefault();
-                    event.stopPropagation();
-                    await showMenu();
-                }
-            }}
-        >
-            <svg class="h-4 w-4 shrink-0 text-pop-green" viewBox="0 0 24 24" aria-hidden="true">
-                <path d="m12 3 9 5-9 5-9-5zM3 12l9 5 9-5M3 16l9 5 9-5" />
-            </svg>
-            <span class="flex-1 truncate text-left">{selectedLabel}</span>
-            {#if stack.altitude !== undefined}
-                <span
-                    class="shrink-0 tabular-nums opacity-80"
-                    title={$LL.mapEditor.mapLayer.floorLevel.altitude()}
-                    data-testid="avatar-altitude"
+        <div class="flex items-center">
+            <button
+                bind:this={trigger}
+                type="button"
+                class="flex min-w-0 flex-1 items-center gap-2 rounded-lg px-3 py-2 hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-pop-green"
+                aria-label={$LL.mapEditor.mapLayer.floorLevel.title()}
+                aria-haspopup="menu"
+                aria-expanded={open}
+                aria-controls={menuId}
+                onclick={async () => {
+                    if (open) close();
+                    else await showMenu();
+                }}
+                onkeydown={async (event) => {
+                    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+                        event.preventDefault();
+                        event.stopPropagation();
+                        await showMenu();
+                    }
+                }}
+            >
+                <svg class="h-4 w-4 shrink-0 text-pop-green" viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="m12 3 9 5-9 5-9-5zM3 12l9 5 9-5M3 16l9 5 9-5" />
+                </svg>
+                <span class="flex-1 truncate text-left">{selectedLabel}</span>
+                {#if stack.altitude !== undefined}
+                    <span
+                        class="shrink-0 tabular-nums opacity-80"
+                        title={$LL.mapEditor.mapLayer.floorLevel.altitude()}
+                        data-testid="avatar-altitude"
+                    >
+                        <span class="sr-only">{$LL.mapEditor.mapLayer.floorLevel.altitude()}</span>
+                        {altitudeLabel(stack.altitude, $locale)}
+                    </span>
+                {/if}
+                <IconChevronDown class="h-3 w-3 shrink-0 opacity-60" />
+            </button>
+            {#if onFold}
+                <button
+                    type="button"
+                    class="me-1 shrink-0 rounded-md p-1 opacity-60 hover:bg-white/10 hover:opacity-100 focus-visible:outline-2 focus-visible:outline-pop-green"
+                    title={$LL.mapEditor.mapLayer.floorLevel.fold()}
+                    aria-label={$LL.mapEditor.mapLayer.floorLevel.fold()}
+                    data-testid="floor-level-fold"
+                    onclick={fold}
                 >
-                    <span class="sr-only">{$LL.mapEditor.mapLayer.floorLevel.altitude()}</span>
-                    {altitudeLabel(stack.altitude, $locale)}
-                </span>
+                    <IconMinus class="h-3 w-3" />
+                </button>
             {/if}
-            <IconChevronDown class="h-3 w-3 shrink-0 opacity-60" />
-        </button>
+        </div>
         {#if stack.altitude !== undefined}
             <!-- Under the pointer, on a line of its own that stays while the pointer is off the game (dashes then):
                  the stack keeps its size, the figures keep their place. -->
@@ -232,8 +280,10 @@
                     <span
                         class="soil-name truncate opacity-80"
                         style:min-width={`${SOIL_NAME_CH}ch`}
-                        data-testid="pointer-soil">{soilLabel}</span
+                        data-testid="pointer-soil"
                     >
+                        {soilLabel}
+                    </span>
                     <span class="figure opacity-80">{groundFigure}</span>
                 </span>
                 <span
