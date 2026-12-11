@@ -956,6 +956,8 @@ const mapEditor: DeepPartial<Translation["mapEditor"]> = {
             pointerOff: "Curseur hors du jeu",
             pointerUnpainted: "{soil} (non peint)",
             pointerRoughness: "Rugosité (Manning) {n}",
+            fold: "Replier les étages",
+            unfold: "Déplier les étages",
             ground: "Sol",
             level: "Niveau {height}",
             built: "palier {rank}",

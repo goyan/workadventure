@@ -7,6 +7,7 @@ import type { PointerGround } from "../Phaser/Game/Floors/AvatarAltitude";
 import { floorLevelTiles } from "../Phaser/Game/MapEditor/MapLayer/MapLayerFloors";
 import { mapEditorPlacementLevelStore } from "./MapEditorStore";
 import { mapLayerLevelStore } from "./MapLayerStore";
+import { createPersistedSwitchStore } from "./PersistedSwitchStore";
 
 export interface FloorLevelStack {
     /** The floors of the map, the highest first, the ground last. */
@@ -32,6 +33,11 @@ export const floorLevelsBuiltStore = writable<readonly number[]>([]);
 export const floorLevelCurrentStore = writable<number>(0);
 export const floorLevelsHiddenStore = writable<boolean>(false);
 export const floorLevelViewedStore = writable<number | undefined>(undefined);
+/**
+ * Whether this person folded the stack under the clock to its icon, kept in the browser. In the map editor the stack
+ * stays unfolded: it chooses the level the editor works on.
+ */
+export const floorLevelStackFoldedStore = createPersistedSwitchStore("floorLevelStackFolded", false);
 /** The altitude of the avatar (see avatarAltitude); undefined on a map without relief. */
 export const avatarAltitudeStore = writable<number | undefined>(undefined);
 /** The ground and the water under the pointer (see pointerGroundAt); undefined off the game or without relief. */

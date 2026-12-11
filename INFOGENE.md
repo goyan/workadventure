@@ -4911,6 +4911,11 @@ simulées) : avant, zoom et caméra immobiles depuis le nom ; après, la molette
   `avatarGroundTile`) une étiquette nomme l'étage de l'autre bout (« Niveau 2 ↑ », « Sol ↓ »). Sous l'horloge, la
   pile des étages de la carte, l'étage courant en blanc après « ▶ » (`FloorLevelsStore.ts`). Éditeur ouvert ou carte
   sans palier : rien de tout cela.
+- **Pile des étages repliable** (`floorLevelStackFoldedStore`, gardé dans le navigateur sous `floorLevelStackFolded`) :
+  le bouton « − » de la pile la replie en une icône ronde à gauche de l'horloge ; son infobulle dit l'étage montré et
+  l'altitude de l'avatar, un clic la déplie. Dans l'éditeur de carte, elle reste dépliée (elle y choisit le niveau de
+  travail) et n'a pas de « − ». La ligne de l'horloge laisse passer le pointeur vers le jeu (`pointer-events-none`) :
+  l'icône repliée le reprend (`pointer-events-auto`), sans quoi le clic tombe sur la carte.
 - **Escaliers courts** (`-v2`) : nouveaux escaliers posés par le mode Escalier quand le catalogue de la salle les a
   (`mapLayerShortStairsAvailableStore`, les anciens sinon) : **une case au sol** vers le nord (`stairRun(…, short)`),
   la longueur habituelle vers le sud (l'avatar y descend l'écran : il faut une longueur supérieure à la hauteur).

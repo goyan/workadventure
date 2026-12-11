@@ -157,4 +157,33 @@ describe("FloorLevelStack", () => {
         loadLocale("fr-FR");
         setLocale("fr-FR");
     });
+    describe("folding", () => {
+        const onFold = (): void => undefined;
+
+        it("cannot be folded without onFold, as in the map editor", () => {
+            const { body } = render(FloorLevelStack, { props: { stack, folded: true } });
+            expect(body).toContain("Auto · Niveau 2");
+            expect(body).not.toContain('data-testid="floor-level-fold"');
+            expect(body).not.toContain('data-testid="floor-level-unfold"');
+        });
+
+        it("offers to fold the unfolded stack", () => {
+            const { body } = render(FloorLevelStack, { props: { stack, onFold } });
+            expect(body).toContain("Auto · Niveau 2");
+            expect(body).toContain('data-testid="floor-level-fold"');
+            expect(body).toContain("Replier les étages");
+        });
+
+        it("folds to its icon, its hint telling the floor and the altitude", () => {
+            const { body } = render(FloorLevelStack, {
+                props: { stack: { ...stack, altitude: 48 }, folded: true, onFold },
+            });
+            expect(body).toContain('data-testid="floor-level-unfold"');
+            // The clock line lets the pointer through to the game: the folded stack takes it back, or it cannot be clicked.
+            expect(body).toMatch(/class="floor-level-folded pointer-events-auto /);
+            expect(body).toContain("Déplier les étages · Auto · Niveau 2 · +1,6 m");
+            expect(body).not.toContain('aria-haspopup="menu"');
+            expect(body).not.toContain('data-testid="pointer-ground"');
+        });
+    });
 });
